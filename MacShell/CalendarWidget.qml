@@ -11,11 +11,15 @@
 //   medium : weekday + big day number + month on the left, month grid on the right
 //   large  : big month / year header + large month grid
 //
+// Days with events get dots in the colours of their calendars, and a click on a day lists its events: in place of the month
+// (small, large) or on the left of it (medium). The data comes from MacWidgets.qml; without it this is the plain month.
+//
 // The item's own x / y are its position on the screen, which is how the glass knows which part of the wallpaper
 // sits behind it (it follows the widget while it is dragged).
 import QtQuick
 import QtQuick.Effects
 import "Fonts.js" as Fonts
+import "I18n.js" as I18n
 
 Item {
     id: w
@@ -29,6 +33,14 @@ Item {
     property real screenX: x
     property real screenY: y
     property int weekStart: 0           // 0 = Sunday, 1 = Monday
+
+    // ── events ──
+    property bool hasEvents: false      // there is a calendar service: days can be clicked
+    property string eventMonth: ""      // "2026-12": the month eventDays belongs to
+    property var eventDays: ({})        // day of the month -> [{ t: title, c: colour, a: all day, s / e: minutes, -1 = another day }]
+    property string openDay: ""         // "2026-12-25": the day whose events are listed ("" = none)
+    property bool use24h: true
+    signal dayClicked(string day)       // the new openDay
 
     // ── liquid glass inputs (the Appearance sliders) ──
     property bool glassReady: false     // liquidglass.frag.qsb compiled
@@ -87,6 +99,22 @@ Item {
         var first = new Date(y, m, 1).getDay();
         return { year: y, month: m, today: d.getDate(), weekday: d.getDay(),
                  lead: (first - w.weekStart + 7) % 7, days: new Date(y, m + 1, 0).getDate() };
+    }
+
+    readonly property string monthKey: cal.year + "-" + String(cal.month + 1).padStart(2, "0")
+    // a day of another month (it was left open over midnight) counts as closed
+    readonly property int shownDay: hasEvents && openDay.startsWith(monthKey + "-") ? parseInt(openDay.substring(8), 10) : 0
+    readonly property bool monthShown: shownDay === 0 || isMedium
+    function eventsOn(day) { return hasEvents && eventMonth === monthKey ? (eventDays[day] || []) : []; }
+    function clock(minutes) {
+        var h = Math.floor(minutes / 60) % 24, m = String(minutes % 60).padStart(2, "0");
+        return use24h ? String(h).padStart(2, "0") + ":" + m : (h % 12 === 0 ? 12 : h % 12) + ":" + m + (h < 12 ? " AM" : " PM");
+    }
+    function eventTime(ev) {
+        if (ev.a) return I18n.tr("All day");
+        if (ev.s === ev.e) return clock(ev.s);
+        if (ev.s < 0) return I18n.tr("until") + " " + clock(ev.e);        // began the day before
+        return clock(ev.s) + " \u2013" + (ev.e >= 0 ? " " + clock(ev.e) : "");
     }
 
     // ───────────────────────── background ─────────────────────────
@@ -276,6 +304,7 @@ Item {
                                               : { x: 15, r: 15, y: 58, b: 8, wdH: 24, wdPx: 13, dayPx: 19, circ: 33 })
     Item {
         id: grid
+        visible: w.monthShown
         x: Math.round(w.gridSpec.x * w.s)
         y: Math.round(w.gridSpec.y * w.s)
         width: Math.round(w.width - w.gridSpec.r * w.s) - x
@@ -302,6 +331,10 @@ Item {
                 font.weight: Font.DemiBold
             }
         }
+        // the dots go under the circle, or into its lower edge where the rows are too tight for that
+        readonly property int dot: Math.max(3, Math.round((w.isLarge ? 5 : 3) * w.s))
+        readonly property bool dotsBelow: rowH - circ >= 2 * (dot + 1)
+
         Repeater {
             model: 42
             delegate: Item {
@@ -310,6 +343,11 @@ Item {
                 readonly property int day: index - w.cal.lead + 1
                 readonly property bool valid: day >= 1 && day <= w.cal.days
                 readonly property bool isToday: valid && day === w.cal.today
+                readonly property var dotColors: {
+                    var evs = valid ? w.eventsOn(day) : [], out = [];
+                    for (var i = 0; i < evs.length && out.length < 3; i++) if (out.indexOf(evs[i].c) < 0) out.push(evs[i].c);
+                    return out;
+                }
                 visible: valid
                 // the box that holds the circle and the number: a whole-pixel square centred in the cell
                 x: Math.round((index % 7 + 0.5) * grid.cw) - grid.circ / 2
@@ -321,6 +359,32 @@ Item {
                     anchors.fill: parent
                     radius: width / 2
                     color: w.red
+                }
+                Rectangle {   // the day listed on the left (medium)
+                    visible: !cell.isToday && cell.day === w.shownDay
+                    anchors.fill: parent
+                    radius: width / 2
+                    color: w.line
+                }
+                Row {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: grid.dotsBelow ? grid.circ + 1 : grid.circ - grid.dot
+                    spacing: Math.max(1, Math.round(grid.dot / 2))
+                    Repeater {
+                        model: cell.dotColors
+                        delegate: Rectangle {
+                            required property string modelData
+                            width: grid.dot; height: grid.dot; radius: grid.dot / 2
+                            color: cell.isToday && !grid.dotsBelow ? "white" : modelData
+                        }
+                    }
+                }
+                MouseArea {   // the whole cell, not only the circle
+                    anchors.centerIn: parent
+                    width: Math.floor(grid.cw); height: grid.rowH
+                    enabled: w.hasEvents
+                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: w.dayClicked(cell.day === w.shownDay ? "" : w.monthKey + "-" + String(cell.day).padStart(2, "0"))
                 }
                 Text {
                     anchors.fill: parent
@@ -338,7 +402,7 @@ Item {
 
     // ── small: month name above the grid ──
     Text {
-        visible: w.isSmall
+        visible: w.isSmall && w.monthShown
         x: 13 * w.s
         y: 10 * w.s
         text: w.monthNames[w.cal.month].toUpperCase()
@@ -356,7 +420,7 @@ Item {
         color: w.line
     }
     Text {
-        visible: w.isMedium
+        visible: w.isMedium && w.shownDay === 0
         x: w.pad
         y: 14 * w.s
         width: 142 * w.s
@@ -368,7 +432,7 @@ Item {
         font.weight: Font.Bold
     }
     Text {
-        visible: w.isMedium
+        visible: w.isMedium && w.shownDay === 0
         x: w.pad - 1 * w.s
         y: 30 * w.s
         text: w.cal.today
@@ -378,7 +442,7 @@ Item {
         font.weight: Font.Light
     }
     Text {
-        visible: w.isMedium
+        visible: w.isMedium && w.shownDay === 0
         x: w.pad
         y: w.height - w.pad + 1 * w.s - implicitHeight
         width: 142 * w.s
@@ -392,7 +456,7 @@ Item {
 
     // ── large: month + year header, hairline under the weekday row ──
     Row {
-        visible: w.isLarge
+        visible: w.isLarge && w.monthShown
         x: w.pad
         y: 13 * w.s
         spacing: 7 * w.s
@@ -412,11 +476,109 @@ Item {
         }
     }
     Rectangle {
-        visible: w.isLarge
+        visible: w.isLarge && w.monthShown
         x: w.pad
         y: grid.y + grid.wdH
         width: w.width - 2 * w.pad
         height: 1
         color: w.line
+    }
+
+    // ── the events of one day ──
+    Item {
+        id: dayView
+        visible: w.shownDay > 0
+        readonly property var events: visible ? w.eventsOn(w.shownDay) : []
+        readonly property string weekday: w.dayNames[new Date(w.cal.year, w.cal.month, Math.max(1, w.shownDay)).getDay()]
+        x: Math.round((w.isSmall ? 13 : 15) * w.s)
+        y: Math.round((w.isSmall ? 10 : (w.isMedium ? 14 : 13)) * w.s)
+        width: Math.round(w.isMedium ? 142 * w.s : w.width - 2 * x)
+        height: w.height - y - Math.round(10 * w.s)
+
+        // a click anywhere goes back to the month (the list needs its own: it keeps the clicks that land on it)
+        component BackArea: MouseArea { cursorShape: Qt.PointingHandCursor; onClicked: w.dayClicked("") }
+        BackArea { anchors.fill: parent }
+
+        Row {
+            id: dayHead
+            spacing: (w.isLarge ? 7 : 4) * w.s
+            readonly property real px: (w.isLarge ? 26 : 13) * w.s
+            Text {   // back to the month (medium still shows it)
+                visible: !w.isMedium
+                text: "\u2039"
+                color: w.fgSub
+                font.family: Fonts.forWeight(Font.DemiBold, w.fam)
+                font.pixelSize: dayHead.px
+                font.weight: Font.DemiBold
+            }
+            Text {
+                text: w.isLarge ? dayView.weekday : dayView.weekday.substring(0, 3).toUpperCase()
+                color: w.red
+                font.family: Fonts.forWeight(w.isLarge ? Font.DemiBold : Font.Bold, w.fam)
+                font.pixelSize: dayHead.px
+                font.weight: w.isLarge ? Font.DemiBold : Font.Bold
+            }
+            Text {
+                text: w.shownDay + " " + w.monthNames[w.cal.month].substring(0, 3)
+                color: w.fgSub
+                font.family: Fonts.forWeight(w.isLarge ? Font.DemiBold : Font.Bold, w.fam)
+                font.pixelSize: dayHead.px
+                font.weight: w.isLarge ? Font.DemiBold : Font.Bold
+            }
+        }
+        Text {
+            visible: dayView.events.length === 0
+            anchors.centerIn: dayList
+            text: I18n.tr("No Events")
+            color: w.fgSub
+            font.family: Fonts.forWeight(Font.DemiBold, w.fam)
+            font.pixelSize: (w.isLarge ? 17 : 12) * w.s
+            font.weight: Font.DemiBold
+        }
+        ListView {
+            id: dayList
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; top: dayHead.bottom; topMargin: Math.round((w.isLarge ? 12 : 6) * w.s) }
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            spacing: Math.round((w.isLarge ? 10 : 5) * w.s)
+            model: dayView.events
+            BackArea { parent: dayList.contentItem; width: dayList.width; height: Math.max(dayList.height, dayList.contentHeight) }
+            delegate: Item {
+                id: ev
+                required property var modelData
+                width: dayList.width
+                height: evText.height
+                Rectangle {
+                    width: Math.max(3, Math.round((w.isLarge ? 4 : 3) * w.s)); height: parent.height
+                    radius: width / 2
+                    color: ev.modelData.c
+                }
+                Column {
+                    id: evText
+                    x: Math.round((w.isLarge ? 12 : 8) * w.s)
+                    width: parent.width - x
+                    Text {
+                        width: parent.width
+                        text: ev.modelData.t || I18n.tr("Untitled")
+                        textFormat: Text.PlainText           // titles come from other people's invitations
+                        horizontalAlignment: Text.AlignLeft
+                        elide: Text.ElideRight
+                        maximumLineCount: 1
+                        color: w.fg
+                        font.family: Fonts.forWeight(Font.DemiBold, w.fam)
+                        font.pixelSize: (w.isLarge ? 16 : 12) * w.s
+                        font.weight: Font.DemiBold
+                    }
+                    Text {
+                        width: parent.width
+                        text: w.eventTime(ev.modelData)
+                        elide: Text.ElideRight
+                        color: w.fgSub
+                        font.family: w.fam
+                        font.pixelSize: (w.isLarge ? 13 : 10.5) * w.s
+                    }
+                }
+            }
+        }
     }
 }

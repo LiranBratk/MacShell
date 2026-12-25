@@ -6,6 +6,7 @@ import Quickshell.Services.Mpris
 Item {
     id: v
     required property var host           // the MacWidgets instance (data, glass state, wallpaper lookup)
+    property string wid: ""
     property string wtype: "weather"
     property string wstyle: "liquid"
     property string wsize: "small"
@@ -63,6 +64,12 @@ Item {
                 fam: host.fontFamily
                 screenX: v.sx; screenY: v.sy
                 weekStart: 0
+                hasEvents: host.calReady
+                eventMonth: host.calMonth
+                eventDays: host.calDays
+                openDay: host.calOpen[v.wid] || ""
+                use24h: host.use24h
+                onDayClicked: day => host.openCalendarDay(v.wid, day)
                 glassReady: host.glassState === "ready"
                 shaderUrl: "file://" + host.glassShaderOut
                 wallUrl: host.fileUrl(host.wallpaperFor(v.sname))
