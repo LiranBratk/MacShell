@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Add MacLock to Hypridle's pre-suspend hook without replacing existing idle settings.
+# Add MacLock to Hypridle's pre-suspend hook, and switch the screens off when idle, without replacing existing idle settings.
 # Lid-close is covered when logind's lid policy suspends the machine.
 set -eu
 
@@ -7,15 +7,16 @@ cfg_home="${XDG_CONFIG_HOME:-$HOME/.config}"
 hypr_dir="$cfg_home/hypr"
 config="$hypr_dir/hypridle.conf"
 lock_cmd="sh $cfg_home/quickshell/MacLock/lock-via-ipc.sh"
+power_cmd="sh $cfg_home/quickshell/MacLock/screen-power.sh"
 mkdir -p "$hypr_dir"
 
-python3 - "$config" "$lock_cmd" <<'PY'
+python3 - "$config" "$lock_cmd" "$power_cmd" <<'PY'
 import os
 import re
 import sys
 import tempfile
 
-path, lock_cmd = sys.argv[1:]
+path, lock_cmd, power_cmd = sys.argv[1:]
 try:
     with open(path, "r", encoding="utf-8") as f:
         original = f.read()
@@ -66,6 +67,16 @@ else:
             else:
                 lines[hook_idx] = f"    before_sleep_cmd = {lock_cmd}"
     changed = "\n".join(lines).rstrip() + "\n"
+
+# Without a listener nothing reacts to being idle, and the screens stay on for ever (also while locked). The block is written once
+# (the comment marks it), and never into a file that has listeners of its own.
+marker = "# MacShell: screens off when idle"
+if marker not in changed and not re.search(r"^\s*listener\s*\{", changed, re.M):
+    wake = "" if "after_sleep_cmd" in changed else f"general {{\n    after_sleep_cmd = {power_cmd} on\n}}\n"
+    changed += f"\n{marker} (timeouts are in seconds, change them as you like; keep this line)\n{wake}"
+    for seconds, action in ((30, "off-if-locked"), (300, "off")):
+        changed += (f"listener {{\n    timeout = {seconds}\n    on-timeout = {power_cmd} {action}\n"
+                    f"    on-resume = {power_cmd} on\n}}\n")
 
 if changed != original:
     if os.path.exists(path) and not os.path.exists(path + ".macshell-backup"):
