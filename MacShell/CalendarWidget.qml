@@ -268,18 +268,23 @@ Item {
     // positions made the circle (anti-aliased, can sit on a half pixel) and the digits (text is drawn on whole pixels)
     // land up to a pixel apart, which is what looked off-centre. (Open Runde's digits are exactly as tall as the gap
     // between its ascent and descent, so a text box centred on the circle also centres the digits.)
-    readonly property var gridSpec: isSmall ? { x: 12, y: 32, w: 134, wdH: 16, rowH: 16.7, wdPx: 10.5, dayPx: 11.5, circ: 17 }
-                                  : (isMedium ? { x: 172, y: 11, w: 152, wdH: 18, rowH: 19.5, wdPx: 11, dayPx: 12.5, circ: 18 }
-                                              : { x: 15, y: 58, w: 308, wdH: 24, rowH: 44, wdPx: 13, dayPx: 19, circ: 33 })
+    //
+    // The desktop makes the card larger than the sizes above, so the grid is laid out from the card's real size: `x` / `r` are the
+    // gaps left and right of it, `b` the gap below. The weeks this month has (4 to 6) share the height evenly.
+    readonly property var gridSpec: isSmall ? { x: 12, r: 12, y: 32, b: 8, wdH: 16, wdPx: 10.5, dayPx: 11.5, circ: 17 }
+                                  : (isMedium ? { x: 175, r: 11, y: 11, b: 8, wdH: 18, wdPx: 11, dayPx: 12.5, circ: 18 }
+                                              : { x: 15, r: 15, y: 58, b: 8, wdH: 24, wdPx: 13, dayPx: 19, circ: 33 })
     Item {
         id: grid
         x: Math.round(w.gridSpec.x * w.s)
         y: Math.round(w.gridSpec.y * w.s)
-        width: Math.round(w.gridSpec.w * w.s)
-        height: wdH + 6 * rowH
+        width: Math.round(w.width - w.gridSpec.r * w.s) - x
+        height: Math.round(w.height - w.gridSpec.b * w.s) - y
         readonly property real cw: width / 7
         readonly property int wdH: Math.round(w.gridSpec.wdH * w.s)
-        readonly property int rowH: Math.round(w.gridSpec.rowH * w.s)
+        readonly property int rows: Math.ceil((w.cal.lead + w.cal.days) / 7)
+        readonly property int rowH: Math.floor(Math.min((height - wdH) / rows, cw * 1.25))     // capped, so a 4-week February does not fall apart
+        readonly property int dayTop: wdH + Math.round((height - wdH - rows * rowH) / 2)
         readonly property real wdPx: w.gridSpec.wdPx * w.s
         readonly property real dayPx: w.gridSpec.dayPx * w.s
         readonly property int circ: 2 * Math.round(w.gridSpec.circ * w.s / 2)      // even, so the centre is a whole pixel
@@ -308,7 +313,7 @@ Item {
                 visible: valid
                 // the box that holds the circle and the number: a whole-pixel square centred in the cell
                 x: Math.round((index % 7 + 0.5) * grid.cw) - grid.circ / 2
-                y: grid.wdH + Math.floor(index / 7) * grid.rowH + Math.round((grid.rowH - grid.circ) / 2)
+                y: grid.dayTop + Math.floor(index / 7) * grid.rowH + Math.round((grid.rowH - grid.circ) / 2)
                 width: grid.circ
                 height: grid.circ
                 Rectangle {
