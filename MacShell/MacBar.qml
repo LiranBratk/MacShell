@@ -5548,13 +5548,16 @@ Scope {
                                         function onCaptureQuietChanged() { hushT.interval = 20 + Math.random() * 600; hushT.restart(); }
                                     }
                                     Timer { id: hushT; onTriggered: sv.hush = root.captureQuiet }
-                                    // REAL-TIME: with glassRealtime every capture stays live all the time, so a popover opens on
-                                    // frames that are already current and nothing is torn down / restarted when it opens (the restart
-                                    // is what used to show the bare wallpaper first). Backdrops that live in a window which is
+                                    // REAL-TIME: with glassRealtime the captures go live as soon as the pointer is on the bar (and, with the glass bar,
+                                    // while windows move), so a popover opens on frames that are already current and nothing is torn down / restarted
+                                    // when it opens (the restart is what used to show the bare wallpaper first). They used to stay live all the time:
+                                    // each frame repaints the bar, which makes the compositor draw the next one, so every screen redrew without a pause
+                                    // and two screens were enough to saturate a laptop GPU. Backdrops that live in a window which is
                                     // hidden right now (Spotlight, switcher, ...) are only kept warm with slow single captures.
                                     // While recording only the windows behind visible glass stay live (so the glass is real-time exactly where you see it,
                                     // e.g. a video behind the Control Center), every other window sits out.
-                                    wantLive: !gw.gone && !root.captureHeld && bd.hostShown && (!sv.hush || gw.onGlass) && (root.glassRealtime || ui.anyVisible || levelOsd.visible || spotWin.glassGo || swWin.visible || wpWin.visible)
+                                    wantLive: !gw.gone && !root.captureHeld && bd.hostShown && (!sv.hush || gw.onGlass) && (rtNear || ui.anyVisible || levelOsd.visible || spotWin.glassGo || swWin.visible || wpWin.visible)
+                                    readonly property bool rtNear: root.glassRealtime && (barHover.hovered || (root.barGlass && !!root.hub && root.hub.geoHot))
                                     // a panel / menu just opened: every stream behind it starts afresh (a stream that died while the windows were
                                     // re-tiled would otherwise leave the wallpaper behind the glass), and while it stays open the windows behind it
                                     // are re-armed now and then, so the glass keeps following them (opening an app next to them, a resize, ...)

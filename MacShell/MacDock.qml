@@ -5518,9 +5518,9 @@ Scope {
                                 readonly property bool overlap: x < dock.x + dock.width + 100 && x + width > dock.x - 100
                                     && y < dockTop + dock.height + 100 && y + height > dockTop - 100
                                 // only keep capturing windows that actually reach the Dock (+ refraction margin)
-                                // real-time: EVERY visible window stays captured (also while the Dock is tucked and for windows far from the Dock), so a window
-                                // dragged over the Dock or a revealed Dock never starts from the bare wallpaper
-                                readonly property bool nearNow: root.glassRT || (!ui.tucked
+                                // real-time: every visible window keeps its capture source, so a window dragged over the Dock or a revealed Dock
+                                // never starts from the bare wallpaper. Not on a screen whose Dock is switched off: nobody ever sees that glass.
+                                readonly property bool nearNow: win.visible && (root.glassRT || !ui.tucked
                                     && x < dock.x + dock.width + 48 && x + width > dock.x - 48
                                     && y < dockTop + dock.height + 48
                                     && y + height > dockTop - 48)
@@ -5539,16 +5539,18 @@ Scope {
                                     placeholder: (root.bar ? root.bar.darkMode : true) ? "#1e1e20" : "#f2f2f7"
                                     glassOn: !ui.tucked
                                     want: (gw.near && !gw.released) ? gw.tl : null
-                                    // Real-time glass ON: a window that reaches the Dock STREAMS (live: every frame the compositor renders), windows
-                                    // elsewhere refresh at 30 Hz-ish single shots (5 Hz when far away) so they are fresh the moment they slide under the Dock.
+                                    // Real-time glass ON: a window that reaches the Dock STREAMS while windows move (geoHot), then refreshes 10 times a second.
+                                    // Streaming all the time never lets the screen rest: each frame repaints the Dock, which makes the compositor draw the
+                                    // next frame. Windows elsewhere refresh twice a second. A tucked Dock takes no frames; revealing it takes one at once.
                                     // Real-time glass OFF: the old behaviour (15 fps polling, paused while windows open / close).
                                     readonly property bool quiet: !!root.hub && root.hub.preClose          // a close was just requested / captures are failing in a burst: nothing in flight, please
-                                    readonly property bool canRun: !quiet && !ui.menuOpen && (root.glassRT
+                                    readonly property bool canRun: win.visible && !quiet && !ui.menuOpen && !ui.tucked && (root.glassRT
                                         ? !(root.hub && root.hub.captureQuiet) && !(root.bar && root.bar.gaming) && !gw.gone && !gw.closing
-                                        : (!root.glassHold && !ui.tucked))
-                                    wantLive: root.glassRT && canRun && gw.overlap && !ui.tucked
+                                        : !root.glassHold)
+                                    wantLive: root.glassRT && canRun && gw.overlap && !!root.hub && root.hub.geoHot
+                                    onCanRunChanged: if (canRun && armed && !wantLive) snap()
                                     Timer {
-                                        interval: root.glassRT ? (gw.overlap ? 33 : 500) : 66
+                                        interval: root.glassRT ? (gw.overlap ? 100 : 500) : 66
                                         repeat: true
                                         running: sc.canRun && !sc.wantLive && sc.armed
                                         onTriggered: sc.snap()
