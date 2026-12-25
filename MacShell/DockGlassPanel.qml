@@ -76,29 +76,30 @@ Item {
     onVisibleChanged: if (visible) syncPos()
     Component.onCompleted: syncPos()
 
-    // ── soft shadow: drawn once (only the part outside the bubble is kept) ──
+    // ── soft shadow: drawn once, at a quarter of the size and scaled up ──
+    // Canvas blurs on the CPU, on the GUI thread: at full size that froze the whole shell for hundreds of ms per label on a large
+    // Dock. The blur is far wider than 4 px, so the smaller picture looks the same. Only the shadow is painted (the outline itself is
+    // drawn outside the canvas): the bubble on top is opaque and covers its middle.
     Canvas {
         id: shadowCv
+        readonly property real q: 4
         visible: gp.shadow
         x: -gp.sp; y: -gp.sp
-        width: gp.width + 2 * gp.sp
-        height: gp.height + 2 * gp.sp
+        width: Math.ceil((gp.width + 2 * gp.sp) / q)
+        height: Math.ceil((gp.height + 2 * gp.sp) / q)
+        scale: q
+        transformOrigin: Item.TopLeft
         onPaint: {
             var ctx = getContext("2d");
             ctx.reset();
             if (!gp.shadow || gp.width < 2 || gp.bodyH < 2) return;
+            var off = width + 100, d = 1 / q;
             ctx.shadowColor = gp.dark ? "rgba(0,0,0,0.50)" : "rgba(0,0,0,0.26)";
-            ctx.shadowBlur = 20 * gp.k;
-            ctx.shadowOffsetX = 0;
-            ctx.shadowOffsetY = 6 * gp.k;
+            ctx.shadowBlur = 20 * gp.k * d;
+            ctx.shadowOffsetX = off;
+            ctx.shadowOffsetY = 6 * gp.k * d;
             ctx.fillStyle = "#000000";
-            GS.build(ctx, gp.sp, gp.sp, gp.width, gp.bodyH, gp.radius, gp.tailX, gp.tailW, gp.tailH, gp.tailTipR);
-            ctx.fill();
-            ctx.shadowColor = "rgba(0,0,0,0)";
-            ctx.shadowBlur = 0;
-            ctx.shadowOffsetY = 0;
-            ctx.globalCompositeOperation = "destination-out";
-            GS.build(ctx, gp.sp, gp.sp, gp.width, gp.bodyH, gp.radius, gp.tailX, gp.tailW, gp.tailH, gp.tailTipR);
+            GS.build(ctx, gp.sp * d - off, gp.sp * d, gp.width * d, gp.bodyH * d, gp.radius * d, gp.tailX * d, gp.tailW * d, gp.tailH * d, gp.tailTipR * d);
             ctx.fill();
         }
         onWidthChanged: requestPaint()
