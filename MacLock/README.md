@@ -25,6 +25,9 @@ hl.bind("SUPER + L", hl.dsp.exec_cmd("sh ~/.config/quickshell/MacLock/lock-via-i
 
 This uses the `hl.bind` / `hl.dsp.exec_cmd` style. Change `SUPER + L` if that key is already used, and adjust the helper path if you installed MacLock elsewhere.
 
+With another screen connected, closing the lid switches only the built-in panel off, so you can work on the external screen
+alone. The panel comes back when the lid opens or the screen is unplugged (see the lid section in `macshell.lua`).
+
 Spotify tracks that expose a Spotify track URI or `open.spotify.com/track/...` URL can use the track's looping Canvas
 video as the animated background in expanded artwork mode. Other tracks continue to use their album artwork. Lyrics
 prefer synchronized NetEase/LRCLIB results and use Genius as a plain-text fallback; Genius lyrics are not time-synced.
