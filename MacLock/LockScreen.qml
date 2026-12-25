@@ -303,6 +303,13 @@ Item {
     }
     property real nowMs2: Date.now()
     Timer { interval: 30000; repeat: true; running: ls.lockNotifs.length > 0; onTriggered: ls.nowMs2 = Date.now() }
+    // An icon name this process's theme does not have gives Quickshell's purple "missing" picture, not an error, so check first.
+    // "" = nothing usable, the card then draws a bell
+    function notifIcon(src) {
+        var m = /^image:\/\/icon\/([^?]+)/.exec(src);
+        if (src !== "" && (!m || Quickshell.iconPath(m[1], true) !== "")) return src;
+        return Quickshell.iconPath("preferences-system-notifications", true);
+    }
     function askPassword() { ls.forceActiveFocus(); ls.st.poke(); pwPulse.restart(); }
 
     Column {
@@ -416,11 +423,19 @@ Item {
 
                 Glass { anchors.fill: parent; src: glassTex; frame: ls; cornerR: 20 * ls.u; thickness: 20; tint: 0.40; shadowAmt: 0.3 }
                 Rectangle { anchors.fill: parent; radius: 20 * ls.u; color: "white"; opacity: ncMa.pressed ? 0.12 : (ncMa.containsMouse ? 0.06 : 0); Behavior on opacity { NumberAnimation { duration: 140 } } }
+                Rectangle {
+                    x: 14 * ls.u; anchors.verticalCenter: parent.verticalCenter
+                    width: 34 * ls.u; height: width; radius: 8 * ls.u
+                    visible: ncIcon.status !== Image.Ready
+                    color: Qt.rgba(1, 1, 1, 0.22)
+                    Glyph { anchors.centerIn: parent; width: 20 * ls.u; height: width; kind: "bell" }
+                }
                 Image {
+                    id: ncIcon
                     x: 14 * ls.u; anchors.verticalCenter: parent.verticalCenter
                     width: 34 * ls.u; height: width
                     // apps without an icon (MacShell's own, notify-send…) get the system notifications icon
-                    source: nc.icon && status !== Image.Error ? nc.icon : "image://icon/preferences-system-notifications"
+                    source: ls.notifIcon(nc.icon)
                     sourceSize: Qt.size(96, 96)
                     smooth: true; mipmap: true
                 }
