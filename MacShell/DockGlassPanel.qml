@@ -79,6 +79,7 @@ Item {
     // ── soft shadow: drawn once (only the part outside the bubble is kept) ──
     Canvas {
         id: shadowCv
+        renderStrategy: Canvas.Threaded
         visible: gp.shadow
         x: -gp.sp; y: -gp.sp
         width: gp.width + 2 * gp.sp
