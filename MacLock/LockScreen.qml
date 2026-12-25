@@ -303,6 +303,13 @@ Item {
     }
     property real nowMs2: Date.now()
     Timer { interval: 30000; repeat: true; running: ls.lockNotifs.length > 0; onTriggered: ls.nowMs2 = Date.now() }
+    // An icon name this process's theme does not have gives Quickshell's purple "missing" picture, not an error, so check first.
+    // "" = nothing usable, the card then draws a bell
+    function notifIcon(src) {
+        var m = /^image:\/\/icon\/([^?]+)/.exec(src);
+        if (src !== "" && (!m || Quickshell.iconPath(m[1], true) !== "")) return src;
+        return Quickshell.iconPath("preferences-system-notifications", true);
+    }
     function askPassword() { ls.forceActiveFocus(); ls.st.poke(); pwPulse.restart(); }
 
     Column {
@@ -416,11 +423,19 @@ Item {
 
                 Glass { anchors.fill: parent; src: glassTex; frame: ls; cornerR: 20 * ls.u; thickness: 20; tint: 0.40; shadowAmt: 0.3 }
                 Rectangle { anchors.fill: parent; radius: 20 * ls.u; color: "white"; opacity: ncMa.pressed ? 0.12 : (ncMa.containsMouse ? 0.06 : 0); Behavior on opacity { NumberAnimation { duration: 140 } } }
+                Rectangle {
+                    x: 14 * ls.u; anchors.verticalCenter: parent.verticalCenter
+                    width: 34 * ls.u; height: width; radius: 8 * ls.u
+                    visible: ncIcon.status !== Image.Ready
+                    color: Qt.rgba(1, 1, 1, 0.22)
+                    Glyph { anchors.centerIn: parent; width: 20 * ls.u; height: width; kind: "bell" }
+                }
                 Image {
+                    id: ncIcon
                     x: 14 * ls.u; anchors.verticalCenter: parent.verticalCenter
                     width: 34 * ls.u; height: width
                     // apps without an icon (MacShell's own, notify-send…) get the system notifications icon
-                    source: nc.icon && status !== Image.Error ? nc.icon : "image://icon/preferences-system-notifications"
+                    source: ls.notifIcon(nc.icon)
                     sourceSize: Qt.size(96, 96)
                     smooth: true; mipmap: true
                 }
@@ -1530,7 +1545,7 @@ Item {
             Connections { target: ls.st; function onPassChanged() { pwBox.syncDots(); } }
             Item {
                 anchors.left: parent.left; anchors.leftMargin: 16 * ls.u
-                anchors.right: ls.st.capsLock ? capsIcon.left : goBtn.left; anchors.rightMargin: 8 * ls.u
+                anchors.right: kbBadge.visible ? kbBadge.left : (ls.st.capsLock ? capsIcon.left : goBtn.left); anchors.rightMargin: 8 * ls.u
                 anchors.verticalCenter: parent.verticalCenter
                 height: 12 * ls.u
                 clip: true
@@ -1561,6 +1576,29 @@ Item {
                             Timer { id: dotGone; interval: 230; onTriggered: { for (var i = dotModel.count - 1; i >= 0; i--) if (dotModel.get(i).dying) { dotModel.remove(i); break; } } }
                         }
                     }
+                }
+            }
+
+            // Keyboard layout, shown when there is more than one: a password typed in the wrong one looks the same as dots.
+            // Click it for the next layout
+            Rectangle {
+                id: kbBadge
+                visible: ls.st.kbLayouts.length > 1
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.right: ls.st.capsLock ? capsIcon.left : (goBtn.on ? goBtn.left : parent.right)
+                anchors.rightMargin: (ls.st.capsLock || goBtn.on ? 6 : 12) * ls.u
+                width: 26 * ls.u; height: 18 * ls.u; radius: 5 * ls.u
+                color: Qt.rgba(1, 1, 1, kbMa.pressed ? 0.42 : 0.22)
+                Text {
+                    anchors.centerIn: parent
+                    text: (ls.st.kbLayouts[ls.st.kbIndex] || "").substring(0, 2).toUpperCase()
+                    color: "white"; font.family: ls.fam; font.pixelSize: 11 * ls.u; font.weight: Font.DemiBold
+                }
+                MouseArea {
+                    id: kbMa
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: { ls.askPassword(); ls.st.nextLayout(); }
                 }
             }
 

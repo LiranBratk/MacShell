@@ -34,6 +34,17 @@ case "$state" in
         ;;
 esac
 
+# Use the running shell's icon theme. A keybind starts this script with Hyprland's environment, which has none, and then the
+# notification icons MacShell picked from its own theme cannot be found here.
+if [ -z "${QS_ICON_THEME:-}" ] && [ -z "${QT_QPA_PLATFORMTHEME:-}" ]; then
+    shell_pid=$(pgrep -o -u "$(id -u)" -f '^([^ ]*/)?(qs|quickshell) (-c|--config) MacShell$' 2>/dev/null || true)
+    if [ -n "$shell_pid" ]; then
+        shell_var() { tr '\0' '\n' < "/proc/$shell_pid/environ" 2>/dev/null | sed -n "s/^$1=//p" | head -n1; }
+        v=$(shell_var QS_ICON_THEME); [ -n "$v" ] && export QS_ICON_THEME="$v"
+        v=$(shell_var QT_QPA_PLATFORMTHEME); [ -n "$v" ] && export QT_QPA_PLATFORMTHEME="$v"
+    fi
+fi
+
 # No live IPC endpoint: create a new instance, wait for it, then request the lock.
 MACLOCK_DAEMON=1 qs -c MacLock >/dev/null 2>&1 &
 daemon_pid=$!

@@ -4470,6 +4470,9 @@ Scope {
         if (!app) return "";
         var e = null;
         try { e = DesktopEntries.heuristicLookup ? DesktopEntries.heuristicLookup(app) : null; } catch (err) { e = null; }
+        // the lookup can miss an app by its plain name ("Claude", whose entry is com.anthropic.Claude)
+        for (var i = 0, L = DesktopEntries.applications.values; (!e || !e.icon) && i < L.length; i++)
+            if (String(L[i].name).toLowerCase() === app.toLowerCase()) e = L[i];
         var nm = (e && e.icon) ? e.icon : app.toLowerCase();
         return Quickshell.iconPath(nm, true) || "";
     }
