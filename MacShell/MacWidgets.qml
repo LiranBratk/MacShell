@@ -179,6 +179,7 @@ Scope {
         for (var i = 0; i < wmodel.count; i++)
             if (wmodel.get(i).wid === id) { wmodel.remove(i); break; }
         recount(); scheduleSave();
+        openCalendarDay(id, undefined);
     }
     // minus button in the Settings gallery: removes the most recently added widget of that kind
     function removeLast(type, style, size) {
@@ -384,6 +385,53 @@ Scope {
         return out;
     }
     function pr(i, k) { var r = playerRects[i]; return r ? r[k] : 0; }
+    // the same for the Calendar widgets, once there are calendars to show
+    readonly property var calendarRects: {
+        var r = rev, out = [];
+        if (!calReady) return out;
+        for (var i = 0; i < wmodel.count; i++) {
+            var m = wmodel.get(i);
+            if (m.wtype !== "calendar") continue;
+            var d = dims(m.wsize);
+            out.push([m.wx, m.wy, d[0], d[1]]);
+        }
+        return out;
+    }
+    function cr(i, k) { var r = calendarRects[i]; return r ? r[k] : 0; }
+
+    // ───────────── calendar events (GNOME's calendar service, see calendar-events.py) ─────────────
+    readonly property bool use24h: hub && hub.bar ? hub.bar.use24h : true
+    property bool calReady: false              // the service answered
+    property bool calMissing: false            // not installed: the widget is the plain month
+    property string calMonth: ""               // "2026-12", the month calDays belongs to
+    property var calDays: ({})                 // day of the month -> [{ t: title, c: colour, a: all day, s / e: minutes, -1 = another day }]
+    property var calOpen: ({})                 // widget id -> "2026-12-25", the day it shows; here, so the glass backdrop's copy shows it too
+    function openCalendarDay(id, day) {
+        var o = {};
+        for (var k in calOpen) o[k] = calOpen[k];
+        o[id] = day;
+        calOpen = o;
+    }
+    readonly property bool calWanted: { var r = rev; return ready && !calMissing && count("calendar") > 0; }
+    onCalWantedChanged: calProc.running = calWanted
+    Process {
+        id: calProc
+        command: ["python3", decodeURIComponent(Qt.resolvedUrl("calendar-events.py").toString().replace("file://", ""))]
+        stdout: SplitParser {
+            onRead: line => {
+                try {
+                    var o = JSON.parse(line);
+                    root.calMonth = o.month; root.calDays = o.days; root.calReady = true;
+                } catch (err) { console.log("[macwidgets] calendar events:", err); }
+            }
+        }
+        stderr: SplitParser { onRead: line => { if (line.trim() !== "") console.log("[macwidgets] calendar events:", line); } }
+        onExited: (code, status) => {
+            if (code === 3) { root.calMissing = true; root.calReady = false; }
+            else if (root.calWanted) calRestart.restart();
+        }
+    }
+    Timer { id: calRestart; interval: 15000; onTriggered: calProc.running = root.calWanted }
 
     // ───────────── lyrics (LRCLIB synced first; Genius plain-text fallback) ─────────────
     property bool lyricsWanted: false
@@ -714,10 +762,11 @@ Scope {
             WlrLayershell.layer: WlrLayer.Bottom
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
-            // click-through unless editing; only the Player widgets (up to 4) take clicks, for their buttons
+            // click-through unless editing; only the Player and Calendar widgets (up to 4 each) take clicks
             mask: Region {
                 item: root.editing ? ui : null
-                regions: [ Region { item: hit0 }, Region { item: hit1 }, Region { item: hit2 }, Region { item: hit3 } ]
+                regions: [ Region { item: hit0 }, Region { item: hit1 }, Region { item: hit2 }, Region { item: hit3 },
+                           Region { item: cal0 }, Region { item: cal1 }, Region { item: cal2 }, Region { item: cal3 } ]
             }
 
             Item {
@@ -728,6 +777,10 @@ Scope {
                 Item { id: hit1; x: root.pr(1, 0); y: root.pr(1, 1); width: root.pr(1, 2); height: root.pr(1, 3) }
                 Item { id: hit2; x: root.pr(2, 0); y: root.pr(2, 1); width: root.pr(2, 2); height: root.pr(2, 3) }
                 Item { id: hit3; x: root.pr(3, 0); y: root.pr(3, 1); width: root.pr(3, 2); height: root.pr(3, 3) }
+                Item { id: cal0; x: root.cr(0, 0); y: root.cr(0, 1); width: root.cr(0, 2); height: root.cr(0, 3) }
+                Item { id: cal1; x: root.cr(1, 0); y: root.cr(1, 1); width: root.cr(1, 2); height: root.cr(1, 3) }
+                Item { id: cal2; x: root.cr(2, 0); y: root.cr(2, 1); width: root.cr(2, 2); height: root.cr(2, 3) }
+                Item { id: cal3; x: root.cr(3, 0); y: root.cr(3, 1); width: root.cr(3, 2); height: root.cr(3, 3) }
 
                 Rectangle {   // slight dim while editing
                     anchors.fill: parent
@@ -787,6 +840,7 @@ Scope {
                             id: visual
                             anchors.fill: parent
                             host: root
+                            wid: ww.wid
                             wtype: ww.wtype; wstyle: ww.wstyle; wsize: ww.wsize; wmode: ww.wmode; wsrc: ww.wsrc
                             sx: ww.x; sy: ww.y
                             sname: win.modelData.name; sw: win.modelData.width; sh: win.modelData.height
