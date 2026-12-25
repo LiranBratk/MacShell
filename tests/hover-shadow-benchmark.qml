@@ -1,4 +1,4 @@
-// Run with tests/hover-shadow-benchmark.sh.
+// Run with sh tests/hover-shadow-benchmark.sh.
 // This synthetic benchmark repeatedly recreates a tooltip; it is not a measurement of live compositor frame times.
 import QtQuick
 import Quickshell
