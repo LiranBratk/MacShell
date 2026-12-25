@@ -17,6 +17,10 @@ The MacShell Hyprland module runs this setup automatically at compositor startup
 original config, and restarts Hypridle to apply the change. This covers lid close when the system's logind policy
 actually suspends on lid close; if lid close is configured to do nothing, change that system power policy too.
 
+It also switches the screens off when nobody is there: after 30 seconds while locked, after 5 minutes otherwise. Keep Awake,
+playing video and other idle inhibitors prevent it. Change the timeouts in `~/.config/hypr/hypridle.conf`; a file that already
+has `listener` blocks of its own is left as it is.
+
 In your Lua-driven Hyprland config, add:
 
 ```lua
