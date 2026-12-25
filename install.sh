@@ -757,7 +757,7 @@ check_hyprland_version() {
     [ -n "$v" ] || return 0
     v="${v#v}"; maj="${v%%.*}"; min="${v#*.}"; min="${min%%.*}"
     if [ "$maj" -eq 0 ] 2>/dev/null && [ "$min" -lt 55 ] 2>/dev/null; then
-        warn "Hyprland $v found: MacShell needs 0.55 or newer (Lua config). Window actions, Alt+Tab focus and the Settings window need it."
+        warn "Hyprland $v found: MacShell needs 0.55 or newer (Lua config). Window actions, Super+Tab focus and the Settings window need it."
     else
         ok "Hyprland $v"
     fi
@@ -1773,7 +1773,7 @@ hl.bind("SUPER + Z",          hl.dsp.exec_cmd(qs .. "settings toggle"))
 hl.bind("SUPER + V",          hl.dsp.exec_cmd(qs .. "spotlight clipboard"))
 hl.bind("SUPER + period",     hl.dsp.exec_cmd(qs .. "spotlight emoji"))
 hl.bind("SUPER + Space",      hl.dsp.exec_cmd(qs .. "spotlight toggle"))
-hl.bind("ALT + TAB",          hl.dsp.exec_cmd(qs .. "switcher next"))
+hl.bind("SUPER + TAB",        hl.dsp.exec_cmd(qs .. "switcher next"))
 hl.bind("CTRL + ALT + W",     hl.dsp.exec_cmd(qs .. "wallpapers toggle"))
 hl.bind("PRINT",              hl.dsp.exec_cmd(qs .. "screenshot region"))
 
