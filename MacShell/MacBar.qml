@@ -4775,7 +4775,17 @@ Scope {
         wpApplyProc.command = ["sh", "-c", script, "sh", p];
         wpApplyProc.running = true;
     }
-    Timer { interval: 3500; running: true; onTriggered: root.wpRestore() }
+    Timer { interval: 3500; running: true; onTriggered: { root.wpRestore(); wpNewScreen.start(); } }
+    // A screen connected for the first time: awww has no picture for it yet and shows a plain colour, so give it the current one.
+    // Screens that already show a picture are left alone.
+    function wpFillNewScreens() {
+        var p = wpHasPair ? wallpaperPath : wpRestorePath;
+        if (p === "" || wallpaperVideo !== "" || (wallpaperCmd || "").trim() !== "") return;
+        Quickshell.execDetached(["sh", "-c", '[ -f "$1" ] || exit 0\n'
+            + "awww query 2>/dev/null | sed -n 's/^[^:]*: \\([^:]*\\): .*displaying: color:.*/\\1/p' | while read -r o; do awww img -o \"$o\" \"$1\" --transition-type fade --transition-duration 0.7; done", "sh", p]);
+    }
+    Timer { id: wpNewScreen; interval: 1200; onTriggered: root.wpFillNewScreens() }
+    Connections { target: Quickshell; function onScreensChanged() { wpNewScreen.restart(); } }
     Process {
         id: setwallProc
         stdout: StdioCollector {
