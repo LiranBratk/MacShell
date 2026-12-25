@@ -4772,7 +4772,17 @@ Scope {
         wpApplyProc.command = ["sh", "-c", script, "sh", p];
         wpApplyProc.running = true;
     }
-    Timer { interval: 3500; running: true; onTriggered: root.wpRestore() }
+    Timer { interval: 3500; running: true; onTriggered: { root.wpRestore(); wpSyncSoon.start(); } }
+    // The picker sets one picture for every screen, but awww remembers it per screen: a new one starts with a plain colour, and one
+    // that was off while the wallpaper changed comes back with the old picture. Give those the current one.
+    function wpSyncScreens() {
+        var p = wpHasPair ? wallpaperPath : wpRestorePath;
+        if (p === "" || wallpaperVideo !== "" || (wallpaperCmd || "").trim() !== "") return;
+        Quickshell.execDetached(["sh", "-c", '[ -f "$1" ] || exit 0\n'
+            + "awww query 2>/dev/null | grep -vF -- \"image: $1\" | sed -n 's/^[^:]*: \\([^:]*\\): .*displaying: .*/\\1/p' | while read -r o; do awww img -o \"$o\" \"$1\" --transition-type fade --transition-duration 0.7; done", "sh", p]);
+    }
+    Timer { id: wpSyncSoon; interval: 1200; onTriggered: root.wpSyncScreens() }
+    Connections { target: Quickshell; function onScreensChanged() { wpSyncSoon.restart(); } }
     Process {
         id: setwallProc
         stdout: StdioCollector {
