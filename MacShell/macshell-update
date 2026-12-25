@@ -96,6 +96,10 @@ cmd_check() {
 
 cmd_update() {
     command -v curl >/dev/null 2>&1 && command -v tar >/dev/null 2>&1 || { echo "curl and tar are required" >&2; return 1; }
+    # my own build (update-local.sh writes this file): the stock version would replace my changes. --force or --ref still install it
+    if [ "$FORCE" = 0 ] && [ -z "$REF" ] && [ -f "$STATE_DIR/local-clone" ]; then
+        echo "This is a personal build. Update it with: bash $(cat "$STATE_DIR/local-clone")/update-local.sh" >&2; return 1
+    fi
     local id type tmp
     if [ -n "$REF" ]; then
         id="$REF"; type="release"; [[ "$REF" =~ ^[0-9a-f]{7,40}$ ]] && type="commit"
