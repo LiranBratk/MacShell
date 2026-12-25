@@ -3505,10 +3505,18 @@ Scope {
         for (i = 0; i < catOrder.length; i++) if (map[catOrder[i]]) secs.push({ name: catOrder[i], apps: map[catOrder[i]] });
         return secs;
     }
+    function isTerminalApp(e) { return Array.prototype.indexOf.call(e.categories || [], "TerminalEmulator") >= 0; }
+    // the app entry of the terminal chosen in Settings, null when it has none
+    function terminalEntry(list) {
+        var bin = (terminal || "").trim().split(/\s+/)[0].split("/").pop();
+        for (var i = 0; bin !== "" && i < list.length; i++)
+            if (isTerminalApp(list[i]) && String((list[i].command || [])[0] || "").split("/").pop() === bin) return list[i];
+        return null;
+    }
     function searchApps(q) {
         q = (q || "").trim().toLowerCase();
         if (q === "") return [];
-        var list = appList, hits = [];
+        var list = appList, hits = [], term = terminalEntry(list), wantTerm = false;
         for (var i = 0; i < list.length; i++) {
             var e = list[i], n = e.name.toLowerCase(), sc = 0;
             if (n === q) sc = 100;
@@ -3520,9 +3528,12 @@ Scope {
             else {
                 var kw = e.keywords || [];
                 for (var k = 0; k < kw.length; k++) if (String(kw[k]).toLowerCase().indexOf(q) >= 0) { sc = 15; break; }
+                // "cmd", "shell"…: a keyword of any terminal means your terminal, not whichever one lists that word
+                if (sc > 0 && term && isTerminalApp(e)) { wantTerm = true; continue; }
             }
             if (sc > 0) hits.push({ e: e, s: sc + Math.min(appUsage[e.id] || 0, 20) });
         }
+        if (wantTerm && !hits.some(function (h) { return h.e === term; })) hits.push({ e: term, s: 15 + Math.min(appUsage[term.id] || 0, 20) });
         hits.sort(function (a, b) { return b.s - a.s; });
         return hits.map(function (h) { return h.e; });
     }
