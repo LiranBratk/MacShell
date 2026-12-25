@@ -4428,15 +4428,16 @@ Scope {
         n.tracked = true;
         var id = ++root.notifSeq;
         root.notifRefs[id] = n;
-        // the picture the app sent, else its icon (for a web app its own, not the browser's), else the icon of the installed app
         var via = root.notifEntryId(n.appName || "", n.desktopEntry || ""), desk = root.notifWebAppId(n.body || "") || via;
-        var ic = n.image || (desk !== via ? root.appIconFor("", desk) : "") || root.notifIconPath(n.appIcon) || root.appIconFor(n.appName || "", desk);
+        // The icon is stored once and the lock screen shows the same one. A picture the app attached is used only when nothing else
+        // is known, and stays off the lock screen: it can be the sender's photo or a screenshot
+        var ic = root.notifIconFor(n, desk), pic = ic === "" && String(n.image || "") !== "";
         var urg = 1;
         if (n.urgency === NotificationUrgency.Critical) urg = 2;
         else if (n.urgency === NotificationUrgency.Low) urg = 0;
         var rec = {
             nid: id, app: n.appName || "", summary: n.summary || "", body: n.body || "",
-            icon: ic || "", urgency: urg, time: Date.now(), desk: desk, via: via,
+            icon: ic || (pic ? String(n.image) : root.notifGenericIcon()), pic: pic, urgency: urg, time: Date.now(), desk: desk, via: via,
             panel: root.notifPanel(n.appName || "", n.appIcon || ""),
             timeout: n.expireTimeout > 0 ? Math.round(n.expireTimeout * 1000) : 0
         };
@@ -4502,16 +4503,20 @@ Scope {
         if (name === "" || name.indexOf("file://") === 0) return name;
         return name.charAt(0) === "/" ? "file://" + name : (Quickshell.iconPath(name, true) || "");
     }
-    function appIconFor(app, desk) {
-        var e = null;
+    // The installed app's icon (the one in the Dock), else the icon that was sent, else one named like the app; "" = none
+    function notifIconFor(n, desk) {
+        var e = null, img = String(n.image || "");
         try { e = desk ? DesktopEntries.byId(desk) : null; } catch (err) { e = null; }
-        return (e && notifIconPath(e.icon)) || notifIconPath(app.toLowerCase());
+        return (e && notifIconPath(e.icon)) || notifIconPath(n.appIcon)
+            || (/^image:\/\/icon\/[^\/]/.test(img) ? notifIconPath(img.slice(13).split("?")[0]) : "")      // notify-send -i <name>, not a file
+            || notifIconPath(String(n.appName || "").toLowerCase());
     }
+    function notifGenericIcon() { return notifIconPath("preferences-system-notifications"); }
     function lockNotifWrite() {
         var out = [], n = Math.min(notifUnread, notifHist.count, 20);
         for (var i = 0; i < n; i++) {
             var r = notifHist.get(i);
-            out.push({ id: r.nid, app: r.app || "Notification", icon: appIconFor(r.app, r.desk), time: r.time });
+            out.push({ id: r.nid, app: r.app || "Notification", icon: r.pic ? notifGenericIcon() : r.icon, time: r.time });
         }
         Quickshell.execDetached(["sh", "-c", "mkdir -p \"$HOME/.cache/macshell\" && printf '%s\\n' \"$1\" > \"$HOME/.cache/macshell/lock-notifs.json.tmp\" && mv -f \"$HOME/.cache/macshell/lock-notifs.json.tmp\" \"$HOME/.cache/macshell/lock-notifs.json\"",
             "sh", JSON.stringify(out)]);
