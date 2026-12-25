@@ -47,4 +47,39 @@ end
 
 -- MacLock (lock screen)
 hl.bind("SUPER + L",          hl.dsp.exec_cmd("sh ~/.config/quickshell/MacLock/lock-via-ipc.sh"))
+
+-- Laptop lid. With another screen connected, closing the lid switches the built-in panel off (its windows move to the other screen),
+-- and it comes back when the lid opens or the last other screen is unplugged. With no other screen systemd suspends the laptop.
+local lid = { closed = false, saved = {} }
+for _, n in ipairs({ "LID", "LID0", "LID1" }) do
+    local f = io.open("/proc/acpi/button/lid/" .. n .. "/state")
+    if f then lid.closed = f:read("a"):find("closed") ~= nil; f:close() end
+end
+function lid.sync()
+    local panels, others = {}, 0
+    for _, m in ipairs(hl.get_monitors()) do
+        if m.name:match("^eDP") or m.name:match("^LVDS") or m.name:match("^DSI") then panels[#panels + 1] = m
+        elseif not m.name:match("^HEADLESS") and m.name ~= "FALLBACK" then others = others + 1 end
+    end
+    if lid.closed and others > 0 then
+        for _, m in ipairs(panels) do
+            lid.saved[m.name] = { output = m.name, disabled = false, mode = string.format("%dx%d@%.3f", m.width, m.height, m.refresh_rate),
+                                  position = string.format("%dx%d", m.x, m.y), scale = m.scale, transform = m.transform }
+            hl.monitor({ output = m.name, disabled = true })
+        end
+    else
+        local saved = lid.saved
+        lid.saved = {}
+        for _, rule in pairs(saved) do hl.monitor(rule) end
+    end
+end
+-- a moment later: the list of screens is only settled once the event has been handled
+function lid.later() hl.timer(lid.sync, { timeout = 300, type = "oneshot" }) end
+hl.bind("switch:on:Lid Switch",  function() lid.closed = true;  lid.later() end, { locked = true })
+hl.bind("switch:off:Lid Switch", function() lid.closed = false; lid.later() end, { locked = true })
+hl.on("monitor.added",   lid.later)
+hl.on("monitor.removed", lid.later)
+hl.on("hyprland.start",  lid.later)
+-- (also sent for the very first load, when there are no screens yet and a timer would crash Hyprland)
+hl.on("config.reloaded", function() if #hl.get_monitors() > 0 then lid.later() end end)
 -- <<< MacShell module <<<
