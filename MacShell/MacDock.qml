@@ -165,6 +165,13 @@ Scope {
 
     // ───────────── CONFIG ───────────── Lachowski
     property string monitor: ""          // "" = every monitor, or e.g. "DP-1"
+    // the screen the Dock is on right now: the chosen one, or the first screen while that one is unplugged or switched off
+    readonly property string shownMonitor: {
+        var sc = Quickshell.screens;
+        if (monitor === "" || sc.length === 0) return monitor;
+        for (var i = 0; i < sc.length; i++) if (sc[i].name === monitor) return monitor;
+        return sc[0].name;
+    }
     property int iconSize: 52
     property real magnification: 1.7     // peak icon scale
     property int spacing: 6
@@ -4968,7 +4975,7 @@ Scope {
             id: win
             required property var modelData
             screen: modelData
-            visible: root.monitor === "" || modelData.name === root.monitor
+            visible: root.shownMonitor === "" || modelData.name === root.shownMonitor
 
             anchors { left: true; right: true; bottom: true }
             implicitHeight: root.windowHeight
