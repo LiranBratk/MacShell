@@ -1988,6 +1988,8 @@ Scope {
         property string summary: ""
         property string body: ""
         property string icon: ""
+        property string photo: ""            // picture sent along (the sender's photo...), small on the right like macOS; hidden if it can't be loaded
+        readonly property bool hasPhoto: nphoto.status === Image.Ready
         property int urgency: 1
         property real stamp: 0
         property real nowMs: 0
@@ -1995,7 +1997,7 @@ Scope {
         property bool showTime: false
         signal closeClicked()
         width: parent ? parent.width : 340
-        height: Math.max(74, textCol.height + 30)
+        height: Math.max(nb.hasPhoto ? 86 : 74, textCol.height + 30)
 
         readonly property string agoText: {
             var m = Math.floor((nb.nowMs - nb.stamp) / 60000);
@@ -2034,7 +2036,7 @@ Scope {
                 function onBodyChanged() { refocusAnim.restart(); }
             }
             x: 70; y: 14
-            width: parent.width - 70 - 44
+            width: parent.width - 70 - (nb.hasPhoto ? 62 : 44)
             spacing: 1
             Text {
                 width: parent.width
@@ -2065,6 +2067,23 @@ Scope {
                 font.family: root.fontForWeight(Font.Normal, nb.t.fam); font.pixelSize: 13
                 wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight
             }
+        }
+        // under the time / close button
+        Item {
+            anchors.right: parent.right; anchors.rightMargin: 14
+            y: 36; width: 38; height: 38
+            visible: nb.hasPhoto
+            Image {
+                id: nphoto
+                anchors.fill: parent
+                source: nb.photo
+                sourceSize.width: 96; sourceSize.height: 96
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true; smooth: true
+                layer.enabled: nb.hasPhoto; layer.smooth: true
+                layer.effect: MultiEffect { maskEnabled: true; maskSource: nphotoMask; maskThresholdMin: 0.5; maskSpreadAtMin: 1.0 }
+            }
+            Rectangle { id: nphotoMask; anchors.fill: parent; radius: 8; visible: false; layer.enabled: true; layer.smooth: true }
         }
         Text {
             visible: nb.showTime && !nb.showClose
@@ -4401,6 +4420,7 @@ Scope {
     // Receives org.freedesktop.Notifications on D-Bus (stop dunst / mako / swaync first — only one daemon can own the name).
     // IPC: qs -c MacShell ipc call notifications open | close | clear   (opens on the focused screen)
     signal notifPopRequest(bool open)
+    signal panelRequest(string name)         // "wifi" / "bt": open that menu on the focused screen
     property bool notifDnd: false            // Do Not Disturb: still stored in the centre, but no popups
     property real notifBlur: 14              // blur of the notification glass (smooth two-pass Gaussian, same method as the Blur slider)
     property int notifUnread: 0
@@ -4438,15 +4458,18 @@ Scope {
         n.tracked = true;
         var id = ++root.notifSeq;
         root.notifRefs[id] = n;
-        var ic = "";
-        if (n.image && n.image !== "") ic = n.image;
-        else if (n.appIcon && n.appIcon !== "") ic = Quickshell.iconPath(n.appIcon, true);
+        var via = root.notifEntryId(n.appName || "", n.desktopEntry || ""), desk = root.notifWebAppId(n.body || "") || via;
+        // The icon is stored once and the lock screen shows the same one. A picture the app attached is used only when nothing else
+        // is known, and stays off the lock screen: it can be the sender's photo or a screenshot
+        var ic = root.notifIconFor(n, desk), pic = ic === "" && String(n.image || "") !== "";
         var urg = 1;
         if (n.urgency === NotificationUrgency.Critical) urg = 2;
         else if (n.urgency === NotificationUrgency.Low) urg = 0;
         var rec = {
             nid: id, app: n.appName || "", summary: n.summary || "", body: n.body || "",
-            icon: ic || "", urgency: urg, time: Date.now(),
+            icon: ic || (pic ? String(n.image) : root.notifGenericIcon()), pic: pic,
+            photo: pic ? "" : root.notifPhoto(n, desk), urgency: urg, time: Date.now(), desk: desk, via: via,
+            panel: root.notifPanel(n.appName || "", n.appIcon || ""),
             timeout: n.expireTimeout > 0 ? Math.round(n.expireTimeout * 1000) : 0
         };
         notifHist.insert(0, rec);
@@ -4471,24 +4494,69 @@ Scope {
         }
         try { n.summaryChanged.connect(function () { upd("summary", n.summary); }); } catch (e) {}
         try { n.bodyChanged.connect(function () { upd("body", n.body); }); } catch (e) {}
+        try { n.imageChanged.connect(function () { if (!pic) upd("photo", root.notifPhoto(n, desk)); }); } catch (e) {}
     }
     // ── lock screen: the unread notifications, privacy-safe (app name, app icon, time — never the text) ──
     // written to ~/.cache/macshell/lock-notifs.json, which MacLock watches
     onNotifUnreadChanged: lockNotifSave.restart()
     Connections { target: notifHist; function onCountChanged() { lockNotifSave.restart(); } }
     Timer { id: lockNotifSave; interval: 300; onTriggered: root.lockNotifWrite() }
-    function appIconFor(app) {
-        if (!app) return "";
-        var e = null;
-        try { e = DesktopEntries.heuristicLookup ? DesktopEntries.heuristicLookup(app) : null; } catch (err) { e = null; }
-        var nm = (e && e.icon) ? e.icon : app.toLowerCase();
-        return Quickshell.iconPath(nm, true) || "";
+    // MacShell's own messages and plain notify-send belong to no app
+    readonly property var notifNoApp: ["", "macbar", "macshell", "notify-send"]
+    // the installed app behind a notification (its desktop entry id), "" when unknown
+    function notifEntryId(app, desk) {
+        var e = null, i, L = DesktopEntries.applications.values;
+        desk = String(desk || "").replace(/\.desktop$/, "");
+        if (desk !== "") { try { e = DesktopEntries.byId(desk); } catch (err) { e = null; } if (e) return e.id; }
+        if (notifNoApp.indexOf(app.toLowerCase()) >= 0) return "";
+        try { e = DesktopEntries.heuristicLookup ? DesktopEntries.heuristicLookup(app) : null; } catch (err2) { e = null; }
+        if (e && e.icon) return e.id;
+        // the lookup can miss an app by its plain name ("Claude", whose entry is com.anthropic.Claude)
+        for (i = 0; i < L.length; i++) if (String(L[i].name).toLowerCase() === app.toLowerCase()) return L[i].id;
+        return e ? e.id : "";
     }
+    // Browsers put the site on the first line of the text: when that site is installed as a web app, the web app is the sender
+    function notifWebAppId(body) {
+        var m = /^\s*(?:https?:\/\/)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)\/?\s*(?:\n|$)/i.exec(body), L = DesktopEntries.applications.values;
+        for (var i = 0; m && i < L.length; i++)
+            if (String(L[i].startupClass || "").toLowerCase().indexOf("-" + m[1].toLowerCase() + "__") > 0) return L[i].id;
+        return "";
+    }
+    // Bluetooth and Wi-Fi messages open MacShell's own panel instead of an app
+    function notifPanel(app, icon) {
+        if (/^(blueman|bluetooth)/i.test(app)) return "bt";
+        if (/network ?manager|^nm-|^network$|wi-?fi/i.test(app)) return "wifi";
+        if (notifNoApp.indexOf(app.toLowerCase()) < 0) return "";
+        return /^(blueman|bluetooth)/.test(icon) ? "bt" : (/^(network-wireless|nm-)/.test(icon) ? "wifi" : "");
+    }
+    // an icon name, a path or a file:// address; "" when there is no such icon
+    function notifIconPath(name) {
+        name = String(name || "");
+        if (name === "" || name.indexOf("file://") === 0) return name;
+        return name.charAt(0) === "/" ? "file://" + name : (Quickshell.iconPath(name, true) || "");
+    }
+    // The installed app's icon (the one in the Dock), else the icon that was sent, else one named like the app; "" = none
+    function notifIconFor(n, desk) {
+        var e = null, img = String(n.image || "");
+        try { e = desk ? DesktopEntries.byId(desk) : null; } catch (err) { e = null; }
+        return (e && notifIconPath(e.icon)) || notifIconPath(n.appIcon)
+            || (/^image:\/\/icon\/[^\/]/.test(img) ? notifIconPath(img.slice(13).split("?")[0]) : "")      // notify-send -i <name>, not a file
+            || notifIconPath(String(n.appName || "").toLowerCase());
+    }
+    // The picture sent along, "" when there is none or it is only an icon name. The lock screen never gets it
+    readonly property var notifOwnLogo: ["com.anthropic.claude"]       // these attach their own logo, which the card already shows
+    function notifPhoto(n, desk) {
+        var img = String(n.image || "");
+        if (img === "" || notifOwnLogo.indexOf(String(desk).toLowerCase()) >= 0) return "";
+        if (img.indexOf("image://icon/") !== 0) return img;
+        return img.charAt(13) === "/" ? "file://" + img.slice(13).split("?")[0] : "";
+    }
+    function notifGenericIcon() { return notifIconPath("preferences-system-notifications"); }
     function lockNotifWrite() {
         var out = [], n = Math.min(notifUnread, notifHist.count, 20);
         for (var i = 0; i < n; i++) {
             var r = notifHist.get(i);
-            out.push({ id: r.nid, app: r.app || "Notification", icon: appIconFor(r.app), time: r.time });
+            out.push({ id: r.nid, app: r.app || "Notification", icon: r.pic ? notifGenericIcon() : r.icon, time: r.time });
         }
         Quickshell.execDetached(["sh", "-c", "mkdir -p \"$HOME/.cache/macshell\" && printf '%s\\n' \"$1\" > \"$HOME/.cache/macshell/lock-notifs.json.tmp\" && mv -f \"$HOME/.cache/macshell/lock-notifs.json.tmp\" \"$HOME/.cache/macshell/lock-notifs.json\"",
             "sh", JSON.stringify(out)]);
@@ -4532,15 +4600,68 @@ Scope {
         root.notifRefs = ({});
         root.notifUnread = 0;
     }
+    // A click: the app is told (it may open the right chat or tab), then its window comes to the front. Hyprland does not let apps
+    // raise themselves, so that part is done here. An app that is not running is started.
     function notifActivate(id) {
-        var n = root.notifRefs[id];
+        var n = root.notifRefs[id], at = notifIndex(notifHist, id), told = false;
+        var rec = at >= 0 ? notifHist.get(at) : null;
+        if (rec) notifWin.want = { app: rec.app, desk: rec.desk, via: rec.via };
         if (n) {
             try {
                 for (var i = 0; i < n.actions.length; i++)
-                    if (n.actions[i].identifier === "default") { n.actions[i].invoke(); break; }
+                    if (n.actions[i].identifier === "default") { told = true; n.actions[i].invoke(); break; }
             } catch (e) {}
         }
         notifToastRemove(id);
+        if (!rec) return;
+        if (rec.panel !== "") {
+            // later: the notification centre closes itself on the same click. A message with its own action (open the received file…) keeps it
+            if (!told) { notifPanelSoon.name = rec.panel; notifPanelSoon.restart(); }
+            return;
+        }
+        notifWin.tries = told ? 5 : 1;            // an app that was told may still be opening its window
+        notifWinSoon.restart();
+    }
+    Timer { id: notifPanelSoon; property string name: ""; interval: 150; onTriggered: root.panelRequest(name) }
+    Timer { id: notifWinSoon; interval: 250; onTriggered: notifWin.running = true }
+    Process {
+        id: notifWin
+        property var want: null
+        property int tries: 0
+        command: ["hyprctl", "-j", "clients"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var w = notifWin.want, L = [], c = null;
+                try { L = JSON.parse(text); } catch (e) { return; }
+                if (!w) return;
+                c = root.notifWindow(L, w.desk, w.app) || (w.via !== w.desk ? root.notifWindow(L, w.via, w.app) : null);
+                if (c) { root.notifFocus(c); return; }
+                if (--notifWin.tries > 0) { notifWinSoon.restart(); return; }
+                var e2 = w.desk !== "" ? DesktopEntries.byId(w.desk) : null;
+                if (e2) root.runEntry(e2);
+            }
+        }
+    }
+    // the app's most recently used window
+    function notifWindow(list, desk, app) {
+        var e = desk !== "" ? DesktopEntries.byId(desk) : null, names = [], best = null;
+        if (e) names = [e.id, e.startupClass || ""];
+        else if (notifNoApp.indexOf(app.toLowerCase()) < 0) names = [app];
+        names = names.filter(function (x) { return x !== ""; }).map(function (x) { return x.toLowerCase(); });
+        for (var i = 0; i < list.length; i++) {
+            var c = list[i];
+            if (!c.mapped || (names.indexOf(String(c["class"]).toLowerCase()) < 0 && names.indexOf(String(c.initialClass).toLowerCase()) < 0)) continue;
+            if (!best || c.focusHistoryID < best.focusHistoryID) best = c;
+        }
+        return best;
+    }
+    function notifFocus(c) {
+        var w = "window = \"address:" + c.address + "\"", lua = "", ws = c.workspace || {};
+        if (ws.name === "special:minimized") {
+            var here = Hyprland.focusedWorkspace;
+            lua = "hl.dispatch(hl.dsp.window.move({ workspace = \"" + (here && here.id > 0 ? here.id : 1) + "\", follow = false, " + w + " })); ";
+        } else if (ws.id > 0) lua = "hl.dispatch(hl.dsp.focus({ workspace = \"" + ws.id + "\" })); ";
+        Quickshell.execDetached(["hyprctl", "eval", lua + "hl.dispatch(hl.dsp.focus({ " + w + " })); hl.dispatch(hl.dsp.window.bring_to_top())"]);
     }
 
     // ═════════════ WALLPAPER PICKER (CTRL + ALT + W) ═════════════
@@ -5288,6 +5409,11 @@ Scope {
 
                 Connections {
                     target: root
+                    function onPanelRequest(name) {
+                        if (!ui.toastScreen || ui.pop === name) return;
+                        var b = name === "wifi" ? wifiBtn : btBtn;
+                        ui.openPop(name, b.visible ? b.mapToItem(ui, 0, 0).x : ui.width - 60);
+                    }
                     function onNotifPopRequest(open) {
                         if (!ui.toastScreen) return;
                         if (open) ui.openPop("notif", bellBtn.visible ? bellBtn.mapToItem(ui, 0, 0).x : ui.width - 60); else if (ui.pop === "notif") ui.pop = "";
@@ -6498,6 +6624,7 @@ Scope {
                                 required property string summary
                                 required property string body
                                 required property string icon
+                                required property string photo
                                 required property int urgency
                                 required property real time
                                 required property int timeout
@@ -6596,7 +6723,7 @@ Scope {
                                     id: tbody
                                     t: pal
                                     width: toast.width
-                                    app: toast.app; summary: toast.summary; body: toast.body; icon: toast.icon
+                                    app: toast.app; summary: toast.summary; body: toast.body; icon: toast.icon; photo: toast.photo
                                     urgency: toast.urgency; stamp: toast.time; nowMs: clock.date.getTime()
                                     showClose: thov.hovered
                                     onCloseClicked: toast.dismiss()
@@ -6778,6 +6905,7 @@ Scope {
                                     required property string summary
                                     required property string body
                                     required property string icon
+                                    required property string photo
                                     required property int urgency
                                     required property real time
                                     width: ncol.width
@@ -6860,7 +6988,7 @@ Scope {
                                         id: hbody
                                         t: pal
                                         width: parent.width
-                                        app: hc.app; summary: hc.summary; body: hc.body; icon: hc.icon
+                                        app: hc.app; summary: hc.summary; body: hc.body; icon: hc.icon; photo: hcd.photo
                                         urgency: hc.urgency; stamp: hc.time; nowMs: clock.date.getTime()
                                         showTime: true
                                         showClose: hhov.hovered
