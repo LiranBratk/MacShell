@@ -68,6 +68,13 @@ ShellRoot {
         property bool unlocking: false
         property string mediaSlot: "top"    // "top" (under the clock) | "bottom" (above the password field)
         property bool capsLock: false
+        property var kbLayouts: []          // layout codes of the keyboard in use, e.g. ["us", "il"]
+        property int kbIndex: 0             // the active one
+        function nextLayout() {
+            if (kbLayouts.length < 2) return;
+            kbIndex = (kbIndex + 1) % kbLayouts.length;     // show it right away, the next check confirms it
+            Quickshell.execDetached(["hyprctl", "switchxkblayout", "all", String(kbIndex)]);
+        }
         property bool use24h: true          // MacShell → Menu Bar → "24-hour clock"
         // Settings → Lock Screen → Clock (MACLOCK_CLOCK='{"f":"serif",...}' overrides it, for previews)
         property var clockCfg: { try { return JSON.parse(Quickshell.env("MACLOCK_CLOCK") || "{}"); } catch (e) { return {}; } }
@@ -111,14 +118,22 @@ ShellRoot {
     }
 
     Process { id: saveProc }
-    // Caps Lock indicator
+    // Caps Lock and keyboard layout indicators
     Process {
         id: capsProc
         // Hyprland's own state, not the LEDs (a virtual keyboard such as GPU Screen Recorder's can leave the LEDs lit).
         // Caps Lock lives per keyboard in Hyprland; the one you typed on last is "main" and its state is what applies
-        command: ["sh", "-c", "hyprctl devices -j 2>/dev/null | jq -r '[.keyboards[] | select(.main) | .capsLock] | any'"]
+        command: ["sh", "-c", "hyprctl devices -j 2>/dev/null | jq -c '[.keyboards[] | select(.main)][0] | {caps: .capsLock, layouts: .layout, index: .active_layout_index}'"]
         stdout: StdioCollector {
-            onStreamFinished: lockState.capsLock = text.trim() === "true"
+            onStreamFinished: {
+                var k = null;
+                try { k = JSON.parse(text); } catch (e) { }
+                lockState.capsLock = !!k && k.caps === true;
+                if (!k || !k.layouts) return;
+                var codes = String(k.layouts).split(",").map(c => c.trim());
+                if (codes.join() !== lockState.kbLayouts.join()) lockState.kbLayouts = codes;
+                lockState.kbIndex = k.index || 0;
+            }
         }
     }
     Timer { interval: 700; repeat: true; running: true; triggeredOnStart: true; onTriggered: lockState.checkCaps() }

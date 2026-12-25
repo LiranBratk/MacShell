@@ -1545,7 +1545,7 @@ Item {
             Connections { target: ls.st; function onPassChanged() { pwBox.syncDots(); } }
             Item {
                 anchors.left: parent.left; anchors.leftMargin: 16 * ls.u
-                anchors.right: ls.st.capsLock ? capsIcon.left : goBtn.left; anchors.rightMargin: 8 * ls.u
+                anchors.right: kbBadge.visible ? kbBadge.left : (ls.st.capsLock ? capsIcon.left : goBtn.left); anchors.rightMargin: 8 * ls.u
                 anchors.verticalCenter: parent.verticalCenter
                 height: 12 * ls.u
                 clip: true
@@ -1576,6 +1576,30 @@ Item {
                             Timer { id: dotGone; interval: 230; onTriggered: { for (var i = dotModel.count - 1; i >= 0; i--) if (dotModel.get(i).dying) { dotModel.remove(i); break; } } }
                         }
                     }
+                }
+            }
+
+            // Keyboard layout, shown when there is more than one: a password typed in the wrong one looks the same as dots.
+            // Click it for the next layout. The login screen (MacGreeter) uses this file too and knows no layouts: no badge there
+            Rectangle {
+                id: kbBadge
+                readonly property var layouts: ls.st.kbLayouts || []
+                visible: layouts.length > 1
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.right: ls.st.capsLock ? capsIcon.left : (goBtn.on ? goBtn.left : parent.right)
+                anchors.rightMargin: (ls.st.capsLock || goBtn.on ? 6 : 12) * ls.u
+                width: 26 * ls.u; height: 18 * ls.u; radius: 5 * ls.u
+                color: Qt.rgba(1, 1, 1, kbMa.pressed ? 0.42 : 0.22)
+                Text {
+                    anchors.centerIn: parent
+                    text: (kbBadge.layouts[ls.st.kbIndex] || "").substring(0, 2).toUpperCase()
+                    color: "white"; font.family: ls.fam; font.pixelSize: 11 * ls.u; font.weight: Font.DemiBold
+                }
+                MouseArea {
+                    id: kbMa
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: { ls.askPassword(); ls.st.nextLayout(); }
                 }
             }
 
