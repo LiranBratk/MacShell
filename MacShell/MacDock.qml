@@ -4332,7 +4332,7 @@ Scope {
     Timer { id: saveTimer; interval: 400; onTriggered: root.saveSettings() }
 
     // MacShell's own windows (About This Linux, Settings, Finder, Photos ...) all have the app id "org.quickshell":
-    // they show the MacShell logo and name instead of a generic icon
+    // they get no app icon in the Dock, and their window previews show the MacShell logo instead of a generic icon
     readonly property string appsIconPath: decodeURIComponent(String(Qt.resolvedUrl("assets/apps-dock.svg")).replace(/^file:\/\//, ""))
     readonly property string logoPath: decodeURIComponent(String(Qt.resolvedUrl("assets/macshell-logo.png")).replace(/^file:\/\//, ""))
     function isShellApp(appId) { return appId === "org.quickshell"; }
@@ -4641,7 +4641,7 @@ Scope {
         var runOrder = [];
         for (var i = 0; i < tls.length; i++) {
             var id = appOf(tls[i]);
-            if (!id) continue;
+            if (!id || isShellApp(id)) continue;       // MacShell's own windows (Settings, About...) are not an app in the Dock
             var k = keyOf(id);
             if (!running[k]) { running[k] = true; runOrder.push({ key: k, appId: id }); }
         }
@@ -4676,10 +4676,9 @@ Scope {
         if (extras.length > 0 && list.length > 0) list.push({ kind: "sep", key: "sep:run" });
         for (var x = 0; x < extras.length; x++) {
             var e2 = lookup(extras[x].appId);
-            var own = isShellApp(extras[x].appId);
             list.push({ kind: "app", key: extras[x].key, appId: e2 ? e2.id : extras[x].appId,
-                        name: own ? "MacShell" : (e2 ? e2.name : extras[x].appId),
-                        icon: own ? logoPath : (e2 ? e2.icon : extras[x].appId.toLowerCase()),
+                        name: e2 ? e2.name : extras[x].appId,
+                        icon: e2 ? e2.icon : extras[x].appId.toLowerCase(),
                         entry: e2, running: true, pinned: false });
         }
 
@@ -4690,7 +4689,7 @@ Scope {
                 var tl = tls[w];
                 if (!tl.appId || tl.title === "macshell Settings") continue;
                 // live capture off: a preview cell is only an app icon, so a pinned app (its icon is already in the Dock) gets none; unpinned apps keep theirs
-                if (!windowCapture && seen[keyOf(appOf(tl))]) continue;
+                if (!windowCapture && (seen[keyOf(appOf(tl))] || isShellApp(appOf(tl)))) continue;
                 var e3 = lookup(appOf(tl));
                 var wid = winIdFor(tl);
                 liveWins.push(tl);
