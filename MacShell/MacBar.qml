@@ -1988,6 +1988,8 @@ Scope {
         property string summary: ""
         property string body: ""
         property string icon: ""
+        property string photo: ""            // picture sent along (the sender's photo...), small on the right like macOS; hidden if it can't be loaded
+        readonly property bool hasPhoto: nphoto.status === Image.Ready
         property int urgency: 1
         property real stamp: 0
         property real nowMs: 0
@@ -1995,7 +1997,7 @@ Scope {
         property bool showTime: false
         signal closeClicked()
         width: parent ? parent.width : 340
-        height: Math.max(74, textCol.height + 30)
+        height: Math.max(nb.hasPhoto ? 86 : 74, textCol.height + 30)
 
         readonly property string agoText: {
             var m = Math.floor((nb.nowMs - nb.stamp) / 60000);
@@ -2034,7 +2036,7 @@ Scope {
                 function onBodyChanged() { refocusAnim.restart(); }
             }
             x: 70; y: 14
-            width: parent.width - 70 - 44
+            width: parent.width - 70 - (nb.hasPhoto ? 62 : 44)
             spacing: 1
             Text {
                 width: parent.width
@@ -2065,6 +2067,23 @@ Scope {
                 font.family: root.fontForWeight(Font.Normal, nb.t.fam); font.pixelSize: 13
                 wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight
             }
+        }
+        // under the time / close button
+        Item {
+            anchors.right: parent.right; anchors.rightMargin: 14
+            y: 36; width: 38; height: 38
+            visible: nb.hasPhoto
+            Image {
+                id: nphoto
+                anchors.fill: parent
+                source: nb.photo
+                sourceSize.width: 96; sourceSize.height: 96
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true; smooth: true
+                layer.enabled: nb.hasPhoto; layer.smooth: true
+                layer.effect: MultiEffect { maskEnabled: true; maskSource: nphotoMask; maskThresholdMin: 0.5; maskSpreadAtMin: 1.0 }
+            }
+            Rectangle { id: nphotoMask; anchors.fill: parent; radius: 8; visible: false; layer.enabled: true; layer.smooth: true }
         }
         Text {
             visible: nb.showTime && !nb.showClose
@@ -4448,7 +4467,8 @@ Scope {
         else if (n.urgency === NotificationUrgency.Low) urg = 0;
         var rec = {
             nid: id, app: n.appName || "", summary: n.summary || "", body: n.body || "",
-            icon: ic || (pic ? String(n.image) : root.notifGenericIcon()), pic: pic, urgency: urg, time: Date.now(), desk: desk, via: via,
+            icon: ic || (pic ? String(n.image) : root.notifGenericIcon()), pic: pic,
+            photo: pic ? "" : root.notifPhoto(n, desk), urgency: urg, time: Date.now(), desk: desk, via: via,
             panel: root.notifPanel(n.appName || "", n.appIcon || ""),
             timeout: n.expireTimeout > 0 ? Math.round(n.expireTimeout * 1000) : 0
         };
@@ -4474,6 +4494,7 @@ Scope {
         }
         try { n.summaryChanged.connect(function () { upd("summary", n.summary); }); } catch (e) {}
         try { n.bodyChanged.connect(function () { upd("body", n.body); }); } catch (e) {}
+        try { n.imageChanged.connect(function () { if (!pic) upd("photo", root.notifPhoto(n, desk)); }); } catch (e) {}
     }
     // ── lock screen: the unread notifications, privacy-safe (app name, app icon, time — never the text) ──
     // written to ~/.cache/macshell/lock-notifs.json, which MacLock watches
@@ -4521,6 +4542,14 @@ Scope {
         return (e && notifIconPath(e.icon)) || notifIconPath(n.appIcon)
             || (/^image:\/\/icon\/[^\/]/.test(img) ? notifIconPath(img.slice(13).split("?")[0]) : "")      // notify-send -i <name>, not a file
             || notifIconPath(String(n.appName || "").toLowerCase());
+    }
+    // The picture sent along, "" when there is none or it is only an icon name. The lock screen never gets it
+    readonly property var notifOwnLogo: ["com.anthropic.claude"]       // these attach their own logo, which the card already shows
+    function notifPhoto(n, desk) {
+        var img = String(n.image || "");
+        if (img === "" || notifOwnLogo.indexOf(String(desk).toLowerCase()) >= 0) return "";
+        if (img.indexOf("image://icon/") !== 0) return img;
+        return img.charAt(13) === "/" ? "file://" + img.slice(13).split("?")[0] : "";
     }
     function notifGenericIcon() { return notifIconPath("preferences-system-notifications"); }
     function lockNotifWrite() {
@@ -6595,6 +6624,7 @@ Scope {
                                 required property string summary
                                 required property string body
                                 required property string icon
+                                required property string photo
                                 required property int urgency
                                 required property real time
                                 required property int timeout
@@ -6693,7 +6723,7 @@ Scope {
                                     id: tbody
                                     t: pal
                                     width: toast.width
-                                    app: toast.app; summary: toast.summary; body: toast.body; icon: toast.icon
+                                    app: toast.app; summary: toast.summary; body: toast.body; icon: toast.icon; photo: toast.photo
                                     urgency: toast.urgency; stamp: toast.time; nowMs: clock.date.getTime()
                                     showClose: thov.hovered
                                     onCloseClicked: toast.dismiss()
@@ -6875,6 +6905,7 @@ Scope {
                                     required property string summary
                                     required property string body
                                     required property string icon
+                                    required property string photo
                                     required property int urgency
                                     required property real time
                                     width: ncol.width
@@ -6957,7 +6988,7 @@ Scope {
                                         id: hbody
                                         t: pal
                                         width: parent.width
-                                        app: hc.app; summary: hc.summary; body: hc.body; icon: hc.icon
+                                        app: hc.app; summary: hc.summary; body: hc.body; icon: hc.icon; photo: hcd.photo
                                         urgency: hc.urgency; stamp: hc.time; nowMs: clock.date.getTime()
                                         showTime: true
                                         showClose: hhov.hovered
