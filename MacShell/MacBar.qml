@@ -4888,12 +4888,12 @@ Scope {
         return false;
     }
 
-    // ═════════════ WINDOW SWITCHER (ALT + TAB) ═════════════
-    // Hyprland binds (put these in hyprland.conf, and remove any existing ALT+TAB bind):
-    //   bind   = ALT, TAB, exec, qs -c MacShell ipc call switcher next
-    //   bind   = ALT SHIFT, TAB, exec, qs -c MacShell ipc call switcher prev
-    //   bindrt = ALT, Alt_L, exec, qs -c MacShell ipc call switcher commit     # optional safety net: switch on ALT release
-    // (use the same `qs ...` prefix you use for the Spotlight bind). Hold ALT, tap TAB to cycle, release ALT to switch.
+    // ═════════════ WINDOW SWITCHER (SUPER + TAB) ═════════════
+    // Hyprland binds (put these in hyprland.conf, and remove any existing SUPER+TAB bind):
+    //   bind   = SUPER, TAB, exec, qs -c MacShell ipc call switcher next
+    //   bind   = SUPER SHIFT, TAB, exec, qs -c MacShell ipc call switcher prev
+    //   bindrt = SUPER, Super_L, exec, qs -c MacShell ipc call switcher commit     # optional safety net: switch on SUPER release
+    // (use the same `qs ...` prefix you use for the Spotlight bind). Hold SUPER, tap TAB to cycle, release SUPER to switch (a bind on ALT works the same way).
     // Layer namespace: "macswitch" (only needed for a blur layerrule if you are NOT using the Liquid Glass style).
     property real switcherBlur: 15           // blur of the switcher glass (smooth Gaussian; less than Spotlight / notifications)
     property string switcherStyle: "glass"   // glass (Liquid Glass) | frosted | opaque — Settings → Desktop & Dock
@@ -8915,7 +8915,7 @@ Scope {
             }
         }
 
-        // ═════════ Window switcher (ALT + TAB) lives in its OWN layer (namespace "macswitch") ═════════
+        // ═════════ Window switcher (SUPER + TAB) lives in its OWN layer (namespace "macswitch") ═════════
         PanelWindow {
             id: swWin
             screen: perScreen.modelData
@@ -8934,7 +8934,7 @@ Scope {
                 anchors.fill: parent
                 focus: true
 
-                // releasing ALT switches to the selected app; TAB / SHIFT+TAB / arrows cycle; ESC cancels
+                // releasing SUPER (or ALT, for a bind on ALT + TAB) switches to the selected app; TAB / SHIFT+TAB / arrows cycle; ESC cancels
                 Keys.onPressed: event => {
                     if (event.key === Qt.Key_Tab || event.key === Qt.Key_Right) { root.swNext(1); event.accepted = true; }
                     else if (event.key === Qt.Key_Backtab || event.key === Qt.Key_Left) { root.swNext(-1); event.accepted = true; }
@@ -8942,7 +8942,7 @@ Scope {
                     else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) { root.swCommit(); event.accepted = true; }
                 }
                 Keys.onReleased: event => {
-                    if (event.key === Qt.Key_Alt && !event.isAutoRepeat) { root.swCommit(); event.accepted = true; }
+                    if ([Qt.Key_Meta, Qt.Key_Super_L, Qt.Key_Super_R, Qt.Key_Alt].indexOf(event.key) >= 0 && !event.isAutoRepeat) { root.swCommit(); event.accepted = true; }
                 }
 
                 Loader {

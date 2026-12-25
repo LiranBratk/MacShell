@@ -2824,7 +2824,7 @@ Scope {
                         }
                     }
                 }
-                SLabel { t: pal; header: true; text: I18n.tr("App Switcher (Alt + Tab)") }
+                SLabel { t: pal; header: true; text: I18n.tr("App Switcher (Super + Tab)") }
                 SCard {
                     t: pal
                     SRow {
