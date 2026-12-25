@@ -2022,7 +2022,7 @@ login_setup() {
     # the login screen = your MacLock (the same LockScreen.qml, shaders, fonts) + the greeter's own files
     cp -a "$LOCK_DEST"/. "$stage/sys/"
     local f
-    for f in shell.qml lock-via-ipc.sh enable-sleep-lock.sh build-shaders.sh hyprland.lua README.md spotify-canvas.py genius-lyrics.py .gitkeep; do rm -rf "$stage/sys/$f"; done
+    for f in shell.qml lock-via-ipc.sh enable-sleep-lock.sh screen-power.sh build-shaders.sh hyprland.lua README.md spotify-canvas.py genius-lyrics.py .gitkeep; do rm -rf "$stage/sys/$f"; done
     cp -a "$src"/. "$stage/sys/"
     mv "$stage/sys/macshell-greeter" "$stage/macshell-greeter"
     mv "$stage/sys/macshell-greeter-apply" "$stage/apply.sh"
