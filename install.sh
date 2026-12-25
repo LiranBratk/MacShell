@@ -1382,6 +1382,10 @@ fetch_source() {
             fi
         fi
     fi
+    # my own build (update-local.sh writes this file): the stock version would replace my changes. --ref still installs it
+    if [ -z "$REF" ] && [ -f "$STATE_DIR/local-clone" ]; then
+        die "this is a personal build. Update it with: bash $(cat "$STATE_DIR/local-clone")/update-local.sh"
+    fi
     resolve_version
     step "Downloading $REPO ($RESOLVED_TYPE: $RESOLVED_ID)"
     TMP=$(mktemp -d)
