@@ -2715,9 +2715,15 @@ Scope {
                 readonly property var dev: UPower.displayDevice
                 readonly property real pct: dev ? Math.round(dev.percentage <= 1 ? dev.percentage * 100 : dev.percentage) : 0
                 readonly property bool charging: dev && (dev.state === UPowerDeviceState.Charging || dev.state === UPowerDeviceState.FullyCharged)
-                property string profile: ""
-                Component.onCompleted: ppGet.running = true
-                Process { id: ppGet; command: ["powerprofilesctl", "get"]; stdout: StdioCollector { onStreamFinished: batPane.profile = text.trim() } }
+                // Quickshell talks to whichever service owns the D-Bus name (power-profiles-daemon or tuned-ppd). Without
+                // one it still reports Balanced, so ask the bus once whether there is a service at all.
+                readonly property var profiles: [PowerProfile.PowerSaver, PowerProfile.Balanced, PowerProfile.Performance]
+                property bool hasProfiles: true
+                Process {
+                    running: true
+                    command: ["busctl", "--system", "get-property", "org.freedesktop.UPower.PowerProfiles", "/org/freedesktop/UPower/PowerProfiles", "org.freedesktop.UPower.PowerProfiles", "ActiveProfile"]
+                    onExited: (code, status) => batPane.hasProfiles = code === 0
+                }
                 SCard {
                     t: pal
                     SRow {
@@ -2734,11 +2740,12 @@ Scope {
                     }
                     SRow {
                         t: pal; title: I18n.tr("Energy Mode")
-                        subtitle: I18n.tr("Power profile used by the system")
+                        subtitle: batPane.hasProfiles ? I18n.tr("Power profile used by the system") : I18n.tr("Needs power-profiles-daemon or tuned-ppd")
                         SSegmented {
                             t: pal; model: ["Low Power", "Automatic", "High Power"]; segWidth: 84
-                            current: ["power-saver", "balanced", "performance"].indexOf(batPane.profile)
-                            onPicked: i => { var p = ["power-saver", "balanced", "performance"][i]; Quickshell.execDetached(["powerprofilesctl", "set", p]); batPane.profile = p; }
+                            enabled: batPane.hasProfiles
+                            current: batPane.hasProfiles ? batPane.profiles.indexOf(PowerProfiles.profile) : -1
+                            onPicked: i => PowerProfiles.profile = batPane.profiles[i]
                         }
                     }
                 }
