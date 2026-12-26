@@ -4644,13 +4644,17 @@ Scope {
         }
         return best;
     }
+    // Hyprland moves the cursor to the middle of a window that a program focuses; that is off while this one gets the focus.
     function notifFocus(c) {
         var w = "window = \"address:" + c.address + "\"", lua = "", ws = c.workspace || {};
         if (ws.name === "special:minimized") {
             var here = Hyprland.focusedWorkspace;
             lua = "hl.dispatch(hl.dsp.window.move({ workspace = \"" + (here && here.id > 0 ? here.id : 1) + "\", follow = false, " + w + " })); ";
         } else if (ws.id > 0) lua = "hl.dispatch(hl.dsp.focus({ workspace = \"" + ws.id + "\" })); ";
-        Quickshell.execDetached(["hyprctl", "eval", lua + "hl.dispatch(hl.dsp.focus({ " + w + " })); hl.dispatch(hl.dsp.window.bring_to_top())"]);
+        Quickshell.execDetached(["hyprctl", "eval",
+            'local old = hl.get_config("cursor.no_warps"); hl.config({ cursor = { no_warps = true } }); '
+            + 'pcall(function() ' + lua + 'hl.dispatch(hl.dsp.focus({ ' + w + ' })); hl.dispatch(hl.dsp.window.bring_to_top()) end); '
+            + 'hl.config({ cursor = { no_warps = old } })']);
     }
 
     // ═════════════ WALLPAPER PICKER (CTRL + ALT + W) ═════════════
