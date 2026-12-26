@@ -5044,6 +5044,12 @@ Scope {
         ids.sort(function (a, b) { return a - b; });
         return ids;
     }
+    // The "+" after the numbers: a new, empty workspace after the last one. While the last one is still empty it goes there
+    // instead, so repeated clicks don't count up.
+    function newWorkspace() {
+        var last = wsIds[wsIds.length - 1];
+        hlWorkspace("" + (wsOccupied(last) ? last + 1 : last));
+    }
     function wsOccupied(id) {
         var vals = Hyprland.workspaces.values;
         for (var i = 0; i < vals.length; i++) if (vals[i].id === id) return (vals[i].toplevels ? vals[i].toplevels.values.length : 0) > 0;
@@ -6085,6 +6091,32 @@ Scope {
                                     hoverEnabled: true
                                     onClicked: { ui.pop = ""; root.hlWorkspace("" + wsi.modelData); }
                                 }
+                            }
+                        }
+                        Item {
+                            width: 22; height: 28
+                            Rectangle {
+                                anchors.centerIn: parent
+                                width: parent.width - 2
+                                height: parent.height - 6
+                                radius: 6
+                                color: bpal.hover
+                                opacity: wsAddMa.containsMouse ? 1 : 0
+                                Behavior on opacity { NumberAnimation { duration: 140 } }
+                            }
+                            Text {
+                                anchors.centerIn: parent
+                                text: "+"
+                                color: wsAddMa.containsMouse ? bpal.fg : bpal.fg3
+                                font.family: root.fontForWeight(Font.Normal, bpal.fam)
+                                font.pixelSize: 15
+                                Behavior on color { ColorAnimation { duration: 140 } }
+                            }
+                            MouseArea {
+                                id: wsAddMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onClicked: { ui.pop = ""; root.newWorkspace(); }
                             }
                         }
                         WheelHandler {
