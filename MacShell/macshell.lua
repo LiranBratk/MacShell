@@ -145,13 +145,16 @@ function macshell_project(mode, main, others, scales)
     end
     if wait then later(500, apply) else apply() end
 end
--- "external only" and the last external screen is gone: the built-in one comes back
+-- "external only" and the last external screen is gone: the built-in one comes back. Not at once: with no screen left Hyprland
+-- makes a stand-in ("FALLBACK") and drops it when a real one is on. Dropped in the same moment, every app that was about to use it
+-- is disconnected ("global wl_output is unavailable") and closes.
 hl.on("monitor.removed", function(gone)
     if not projection.off or (gone and gone.name == projection.off) then return end
     for _, m in ipairs(hl.get_monitors()) do
         if m.name ~= "FALLBACK" and m.name ~= projection.off and not (gone and m.name == gone.name) then return end
     end
-    hl.monitor({ output = projection.off, disabled = false })
+    local back = projection.off
     projection.off = nil
+    hl.timer(function() hl.monitor({ output = back, disabled = false }) end, { timeout = 2000, type = "oneshot" })
 end)
 -- <<< MacShell module <<<
