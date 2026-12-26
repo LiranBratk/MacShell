@@ -116,6 +116,7 @@ var strings = {
     "Dock": "Dock",
     "Show": "Показать",
     "Open": "Открыть",
+    "Move to Here": "Переместить сюда",
     "Quit": "Завершить",
     "Keep in Dock": "Оставить в Dock",
     "Kept in Dock": "Закреплено в Dock",

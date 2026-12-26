@@ -4580,10 +4580,36 @@ Scope {
         rebuild();
     }
 
+    // The addresses of those of these windows that are not on the workspace in front (minimized and hidden ones count too)
+    function windowsElsewhere(wins) {
+        var mon = Hyprland.focusedMonitor, here = mon && mon.activeWorkspace ? mon.activeWorkspace.id : 0;
+        var out = [], v = Hyprland.toplevels.values;
+        if (here <= 0) return out;
+        for (var i = 0; i < v.length; i++) {
+            var addr = String(v[i].address).replace(/^0x/, "");
+            if (wins.indexOf(v[i].wayland) >= 0 && v[i].workspace && v[i].workspace.id !== here && /^[0-9a-f]+$/i.test(addr)) out.push(addr);
+        }
+        return out;
+    }
+    // Bring windows to the workspace in front and focus the last one. The cursor stays where it is (see cursor.no_warps in Hyprland).
+    function moveHere(wins) {
+        var addrs = windowsElsewhere(wins);
+        if (addrs.length === 0) return;
+        var ws = Hyprland.focusedMonitor.activeWorkspace.id, lua = "";
+        for (var i = 0; i < addrs.length; i++)
+            lua += 'hl.dispatch(hl.dsp.window.move({ workspace = "' + ws + '", follow = false, window = "address:0x' + addrs[i] + '" })); ';
+        lua += 'hl.dispatch(hl.dsp.focus({ window = "address:0x' + addrs[addrs.length - 1] + '" })); ';
+        Quickshell.execDetached(["hyprctl", "eval",
+            'local old = hl.get_config("cursor.no_warps"); hl.config({ cursor = { no_warps = true } }); '
+            + 'pcall(function() ' + lua + 'end); hl.config({ cursor = { no_warps = old } })']);
+    }
+
     function menuFor(item) {
         var m = [];
         if (item.kind === "win") {
             m.push({ kind: "item", label: I18n.tr("Show"), run: function () { activate(item, false); } });
+            if (windowsElsewhere([item.tl]).length > 0)
+                m.push({ kind: "item", label: I18n.tr("Move to Here"), run: function () { moveHere([item.tl]); } });
             m.push({ kind: "item", label: I18n.tr("Close"), run: function () { var t = item.tl; if (!t) return; if (root.hub) root.hub.closeQuietly(function () { if (t) t.close(); }); else t.close(); } });
             m.push({ kind: "sep" });
             m.push({ kind: "item", label: I18n.tr("Settings\u2026"), run: function() { root.openPrefs(); } });
@@ -4613,6 +4639,8 @@ Scope {
                 })(wins[i]);
             }
             m.push({ kind: "sep" });
+            if (windowsElsewhere(wins).length > 0)
+                m.push({ kind: "item", label: I18n.tr("Move to Here"), run: function () { moveHere(windowsFor(item.key)); } });
         }
         if (item.entry) {
             m.push({ kind: "item", label: item.pinned ? I18n.tr("Remove from Dock") : I18n.tr("Keep in Dock"),
