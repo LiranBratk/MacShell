@@ -114,6 +114,7 @@ The two are installed as **separate** Quickshell configs (neither lives inside t
 | `SPopUp.qml`, `Dissolve.qml`, `MorphText.qml`, `MorphGlyph.qml`, `WGlyph.qml`, `ClockGlyph.qml`, `Wheel.qml` | Shared UI pieces and effects. |
 | `liquidglass.frag` (+ `contourglow`, `tintcard`, `dust`, `burn`, `fade`) | Shaders. Prebuilt `.frag.qsb` files ship next to them; `liquidglass.frag` is recompiled with `qsb` on first run. |
 | `EmojiData.js` | Emoji fallback data for Spotlight (from [gemoji](https://github.com/github/gemoji), MIT). |
+| `EmojiHebrew.js` | Hebrew emoji names and search words for Spotlight (from [Unicode CLDR](https://cldr.unicode.org), Unicode License v3). |
 | `macshell-update` | Update tool (installed to `~/.local/bin`, see [Updating](#updating)). The installer also writes `macshell-start`, the script the Hyprland autostart runs. |
 | `apple-logo-black.svg`, `apple-logo-white.svg` | Menu bar logo. |
 | `assets/` | Icons and the credits pictures. |
@@ -482,4 +483,4 @@ Reproduced on Hyprland 0.56.2 / Quickshell 0.3.2.
 ## Credits
 
 Created by [Rickky](https://github.com/0-ss) (owner), with [vSuol](https://github.com/vsoultann) (collaborator).
-Emoji data from [GitHub gemoji](https://github.com/github/gemoji) (MIT).
+Emoji data from [GitHub gemoji](https://github.com/github/gemoji) (MIT). Hebrew emoji search words from [Unicode CLDR](https://cldr.unicode.org) (Unicode License v3).
