@@ -16,7 +16,7 @@ HOME = os.path.expanduser("~")
 CONFIG = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
 STORE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config")
 FILES = ["hypr/hyprland.lua", "hypr/hypridle.conf", "macshell/env", "macbar/settings.json", "macdock/settings.json",
-         "macdock/pinned.json", "macwidgets/settings.json", "maclock/settings.json"]
+         "macdock/pinned.json", "macwidgets/settings.json", "macwidgets/shortcuts.json", "maclock/settings.json"]
 PRIVATE = {"macbar/settings.json": ["appUsage", "emojiRecent"], "macwidgets/settings.json": ["locMode", "cityName"]}
 WIDGET_KEYS = ["id", "type", "style", "size", "mode", "x", "y"]  # not "src" or text typed into a widget
 
