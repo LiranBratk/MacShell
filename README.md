@@ -256,7 +256,7 @@ This shell **replaces** your bar, dock and notification daemon. Stop anything th
 | `--deps-only` | Only check / install dependencies (and enable the services below), then stop. |
 | `--doctor` | Check the whole setup (environment, services, wallpaper, shaders, Hyprland, GPU) and explain each problem. |
 | `--low-power` | Settings for older computers: no live window capture, no magnification, plain blur, no real-time glass. |
-| `--no-services` | Don't enable system services (bluetooth, NetworkManager, power-profiles-daemon, PipeWire). |
+| `--no-services` | Don't enable system services (bluetooth, NetworkManager, power-profiles-daemon or tuned-ppd, PipeWire). |
 | `--no-autostart` | Don't touch the Hyprland config. |
 | `--no-rules` | Don't add the Liquid Glass layer rules to the Hyprland config. |
 | `--channel release\|main` | `release` (default): latest release, or the newest commit if there are none. `main`: always the newest commit. |

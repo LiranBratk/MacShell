@@ -347,7 +347,7 @@ OPTIONAL=(
     "rfkill:util-linux:Bluetooth / Airplane Mode (unblocking the adapter)"
     "brightnessctl:brightnessctl:display brightness"
     "playerctl:playerctl:media keys (play / pause / next / previous)"
-    "powerprofilesctl:power-profiles-daemon:power profiles / Game Mode"
+    "power-profiles:power-profiles-daemon:power profiles / Game Mode (tuned-ppd works too)"
     "inotifywait:inotify-tools:live wallpaper watching, Trash watching"
     "hyprsunset:hyprsunset:Night Shift"
     "notify-send:libnotify:notifications from scripts, update notices"
@@ -558,8 +558,18 @@ ensure_mpvpaper() {
     esac
 }
 
-# A command can be installed without being in PATH (qsb lives in /usr/lib/qt6/bin): ask find_qsb, not PATH
-have_cmd() { if [ "$1" = qsb ]; then find_qsb >/dev/null 2>&1; else have "$1"; fi; }
+# Power profiles come from power-profiles-daemon or from tuned-ppd (the Fedora default, which has no powerprofilesctl).
+# Both own the same D-Bus name and their packages conflict, so either one counts as installed.
+have_power_profiles() { have powerprofilesctl || [ -f /usr/share/dbus-1/system-services/net.hadess.PowerProfiles.service ]; }
+
+# Not every entry is a command in PATH: qsb lives in /usr/lib/qt6/bin (ask find_qsb), power-profiles is a D-Bus service
+have_cmd() {
+    case "$1" in
+        qsb) find_qsb >/dev/null 2>&1 ;;
+        power-profiles) have_power_profiles ;;
+        *) have "$1" ;;
+    esac
+}
 
 # Fonts: is the Inter family known to fontconfig? (pipe-free: see text_has)
 has_inter_font() {
@@ -764,21 +774,27 @@ check_hyprland_version() {
 }
 
 # Services a fresh Arch install does not start by itself: bluetoothd (Bluetooth), NetworkManager (Wi-Fi),
-# power-profiles-daemon (power profiles / Game Mode) and the PipeWire user services (volume, sound).
+# power-profiles-daemon or tuned-ppd (power profiles / Game Mode) and the PipeWire user services (volume, sound).
 unit_exists() { systemctl cat "$1" >/dev/null 2>&1; }
 unit_on() { systemctl is-enabled --quiet "$1" 2>/dev/null || systemctl is-active --quiet "$1" 2>/dev/null; }
+# the unit that provides power profiles here (their packages conflict, so there is only one)
+power_profiles_unit() {
+    local u
+    for u in tuned-ppd.service power-profiles-daemon.service; do unit_exists "$u" && { printf '%s' "$u"; return 0; }; done
+    return 1
+}
 enable_services() {
     [ "$SKIP_SERVICES" = 1 ] && return 0
     have systemctl || return 0
     systemctl show-environment >/dev/null 2>&1 || return 0          # not running under systemd (container, chroot)
-    local s="" entry unit why todo=()
+    local s="" entry unit why ppu todo=()
     [ "$(id -u)" -ne 0 ] && s="${SUDO:-sudo}"
     if have bluetoothctl && unit_exists bluetooth.service && ! systemctl is-active --quiet bluetooth.service 2>/dev/null; then
         todo+=("bluetooth.service|Bluetooth does nothing without it")
     fi
-    if have powerprofilesctl && unit_exists power-profiles-daemon.service && ! unit_on power-profiles-daemon.service \
+    if ppu=$(power_profiles_unit) && ! unit_on "$ppu" \
        && ! unit_on tlp.service && ! unit_on auto-cpufreq.service; then
-        todo+=("power-profiles-daemon.service|power profiles and Game Mode need it")
+        todo+=("$ppu|power profiles and Game Mode need it")
     fi
     if have nmcli && unit_exists NetworkManager.service && ! unit_on NetworkManager.service \
        && ! unit_on systemd-networkd.service && ! unit_on iwd.service && ! unit_on connman.service && ! unit_on dhcpcd.service; then
@@ -1095,7 +1111,9 @@ run_doctor() {
     if have systemctl && systemctl show-environment >/dev/null 2>&1; then
         have bluetoothctl && { systemctl is-active --quiet bluetooth.service 2>/dev/null && d_ok "bluetooth service is running" || d_bad "bluetooth service is not running: sudo systemctl enable --now bluetooth"; }
         have nmcli && { systemctl is-active --quiet NetworkManager.service 2>/dev/null && d_ok "NetworkManager is running" || d_bad "NetworkManager is not running (Wi-Fi in Control Center): sudo systemctl enable --now NetworkManager"; }
-        have powerprofilesctl && { systemctl is-active --quiet power-profiles-daemon.service 2>/dev/null && d_ok "power-profiles-daemon is running" || say "  ${D}- power-profiles-daemon is not running (power profiles / Game Mode)${N}"; }
+        if u=$(power_profiles_unit); then
+            systemctl is-active --quiet "$u" 2>/dev/null && d_ok "${u%.service} is running" || say "  ${D}- ${u%.service} is not running (power profiles / Game Mode)${N}"
+        fi
         if systemctl --user show-environment >/dev/null 2>&1; then
             for u in pipewire wireplumber; do
                 systemctl --user is-active --quiet "$u.service" 2>/dev/null && d_ok "$u is running" || d_bad "$u is not running: systemctl --user enable --now $u"

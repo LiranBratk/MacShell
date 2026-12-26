@@ -395,6 +395,7 @@ var strings = {
     // Settings: Battery
     "Energy Mode": "Режим энергопотребления",
     "Power profile used by the system": "Профиль питания системы",
+    "Needs power-profiles-daemon or tuned-ppd": "Нужен power-profiles-daemon или tuned-ppd",
     "Low Power": "Экономия",
     "High Power": "Производительность",
     "Battery Level": "Уровень заряда",
