@@ -3664,6 +3664,41 @@ Scope {
         for (var i = 0; i < recentHits.length && out.length < 40; i++) out.push(pathItem(recentHits[i].path, recentHits[i].kind === "d", relTime(recentHits[i].t)));
         return out;
     }
+    // Open a web page and go to the browser window it opened in. A browser that is already running opens a tab in its own window, which
+    // can be on another workspace; it then asks for the focus and Hyprland only reports that ("urgent", with the exact window).
+    // The first such request from a browser within a few seconds gets the focus. The cursor stays where it is.
+    property string webWin: ""
+    function openWeb(url) {
+        webWait.restart();
+        Quickshell.execDetached(["xdg-open", url]);
+    }
+    Timer { id: webWait; interval: 5000 }
+    Connections {
+        target: Hyprland
+        enabled: webWait.running
+        function onRawEvent(event) {
+            if (event.name !== "urgent") return;
+            var addr = String(event.data).trim().replace(/^0x/, ""), ts = Hyprland.toplevels.values;
+            if (!/^[0-9a-f]+$/i.test(addr)) return;
+            for (var i = 0; i < ts.length; i++) {
+                if (String(ts[i].address).replace(/^0x/, "") !== addr) continue;
+                var w = ts[i].wayland;
+                if (root.appKind(w ? w.appId : (ts[i].lastIpcObject || {})["class"]) !== "browser") return;
+                webWait.stop();
+                root.webWin = addr;
+                webFocus.restart();
+                return;
+            }
+        }
+    }
+    Timer {
+        id: webFocus
+        interval: 60                             // like swFocusTimer: Spotlight has to let go of the keyboard first
+        onTriggered: Quickshell.execDetached(["hyprctl", "eval",
+            'local old = hl.get_config("cursor.no_warps"); hl.config({ cursor = { no_warps = true } }); '
+            + 'pcall(function() hl.dispatch(hl.dsp.focus({ window = "address:0x' + root.webWin + '" })); hl.dispatch(hl.dsp.window.bring_to_top()) end); '
+            + 'hl.config({ cursor = { no_warps = old } })'])
+    }
     function homeItems(q) {
         var out = [], s = (q || "").trim().toLowerCase();
         if (/^(file|find)\s+/i.test(q || "")) {
@@ -3682,7 +3717,7 @@ Scope {
         else { var expr=s.replace(/^=\s*/,""); var v=calcValue(expr); if(v!==null && (s.charAt(0)==="=" || /[+*/%xX×÷()]/.test(s))) out.unshift({title:String(Number(v.toPrecision(10))),sub:I18n.tr("Calculator · Return to copy"),glyph:"search",run:function(){Quickshell.execDetached(["wl-copy",String(v)]);}}); }
         var wins=windowItems(q); for(var j=0;j<wins.length&&out.length<6;j++)out.push(wins[j]);
         var acts=actionItems(q); for(var k=0;k<acts.length&&out.length<6;k++)if(acts[k].title.toLowerCase().indexOf(s)===0)out.push(acts[k]);
-        if(s.length>0 && out.length<7) out.push({title:I18n.tr("Search the web for “")+q.trim()+"”",sub:I18n.tr("Web Search · Return to open"),glyph:"search",run:function(){Quickshell.execDetached(["xdg-open","https://search.brave.com/search?q="+encodeURIComponent(q.trim())]);}});
+        if(s.length>0 && out.length<7) out.push({title:I18n.tr("Search the web for “")+q.trim()+"”",sub:I18n.tr("Web Search · Return to open"),glyph:"search",run:function(){root.openWeb("https://search.brave.com/search?q="+encodeURIComponent(q.trim()));}});
         return out.slice(0,8);
     }
 
