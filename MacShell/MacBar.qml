@@ -964,6 +964,14 @@ Scope {
                 ctx.beginPath(); ctx.arc(9, 9.8, 5.9, PI, 0, false); ctx.stroke();
                 rrect(2.5, 9.4, 3.3, 5.8, 1.5); ctx.fill();
                 rrect(12.2, 9.4, 3.3, 5.8, 1.5); ctx.fill();
+            } else if (k === "airpodleft" || k === "airpodright") {
+                var lft = k === "airpodleft";
+                circ(lft ? 7.6 : 10.4, 5.8, 3.9); ctx.fill();
+                rrect(lft ? 8.5 : 6.5, 5.8, 3, 10.4, 1.5); ctx.fill();
+            } else if (k === "airpodcase") {
+                rrect(2.2, 3.8, 13.6, 10.8, 4.2); ctx.stroke();
+                line(2.2, 7.8, 15.8, 7.8);
+                circ(9, 10.6, 0.8); ctx.fill();
             } else if (k === "monitor") {
                 rrect(2, 3, 14, 9.4, 1.8); ctx.stroke();
                 line(6.4, 15.4, 11.6, 15.4); line(9, 12.4, 9, 15.4);
@@ -2118,6 +2126,45 @@ Scope {
         border.color: t.cardBorder
         Column { id: pcol; width: parent.width }
     }
+    // AirPods battery: icon, level bar and percentage for every part that reports one
+    component PodsBattery: Row {
+        id: pb
+        required property var pp
+        spacing: 26
+        Repeater {
+            model: root.podsCells
+            delegate: Column {
+                id: pbCell
+                required property var modelData
+                readonly property var b: modelData.b
+                spacing: 5
+                opacity: b.connected ? 1 : 0.55      // last known level (case closed / bud in the case)
+                Glyph { anchors.horizontalCenter: parent.horizontalCenter; width: 26; height: 26; kind: pbCell.modelData.icon; color: pb.pp.fg }
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: 46; height: 5; radius: 2.5
+                    color: Qt.alpha(pb.pp.fg, 0.2)
+                    Rectangle {
+                        height: parent.height; radius: 2.5
+                        width: Math.max(5, parent.width * Math.min(100, pbCell.b.level) / 100)
+                        color: pbCell.b.level <= 20 && !pbCell.b.charging ? "#FF453A" : "#30D158"
+                    }
+                }
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: pbCell.b.level + "%" + (pbCell.b.charging ? " \u26A1" : "")
+                    color: pb.pp.fg
+                    font.family: root.fontForWeight(Font.DemiBold, pb.pp.fam); font.pixelSize: 13; font.weight: Font.DemiBold
+                }
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: pbCell.modelData.label
+                    color: pb.pp.fg2
+                    font.family: root.fontForWeight(Font.Normal, pb.pp.fam); font.pixelSize: 11
+                }
+            }
+        }
+    }
     component PSwitch: GlassSwitch {
         required property var t
         accentColor: "#30D158"
@@ -2568,6 +2615,34 @@ Scope {
     property int podsDevMode: 0
     property int podsNextMode: 0
     readonly property int podsMode: podsPendingMode > 0 ? podsPendingMode : podsDevMode
+    // Off is offered even when LibrePods does not report that it is allowed: some earbuds accept it without saying so. A mode
+    // they do not confirm within 3 s is hidden until they reconnect.
+    property var podsRefused: []
+    // the card shown when they connect. podsWas: -1 = nothing known yet (no card for a pair that was already connected)
+    property int podsWas: -1
+    property bool podsCardWait: false
+    property bool podsCardVisible: false
+    function podsShowCard() { podsCardWait = false; podsCardDelay.stop(); podsCardVisible = true; podsCardTimer.restart(); }
+    function podsTrackConnection() {
+        var now = pods.connected ? 1 : 0;
+        if (now !== podsWas) {
+            podsRefused = [];
+            podsCardWait = (podsWas === 0 && now === 1);
+            if (podsCardWait) podsCardDelay.restart(); else podsCardDelay.stop();
+            if (!now) podsCardVisible = false;
+            podsWas = now;
+        }
+        if (podsCardWait && (pods.headphone || pods.left || pods.right)) podsShowCard();     // the battery comes a moment after the connection
+    }
+    // battery cells: one for over-ear AirPods (Max), else left / right / case
+    readonly property var podsCells: {
+        var o = [];
+        if (pods.headphone) o.push({ label: I18n.tr("AirPods"), icon: "headphones", b: pods.headphone });
+        if (pods.left) o.push({ label: I18n.tr("Left"), icon: "airpodleft", b: pods.left });
+        if (pods.right) o.push({ label: I18n.tr("Right"), icon: "airpodright", b: pods.right });
+        if (pods.case) o.push({ label: I18n.tr("Case"), icon: "airpodcase", b: pods.case });
+        return o;
+    }
     signal podsPopRequest()                    // qs -c MacShell ipc call airpods toggle
     function podsSend(cmd) { if (podsSock.connected) { podsSock.write(cmd + "\n"); podsSock.flush(); } }
     function podsSetMode(v) { podsPendingMode = v; podsPendingTimer.restart(); podsSend("listening_mode " + v); }
@@ -2576,11 +2651,12 @@ Scope {
         path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/librepods.sock"
         onConnectedChanged: {
             if (connected) root.podsSend("subscribe applet");
-            else root.pods = ({});
+            else { root.pods = ({}); root.podsWas = -1; root.podsCardWait = false; root.podsCardVisible = false; podsCardDelay.stop(); }
         }
         parser: SplitParser {
             onRead: line => {
                 try { root.pods = JSON.parse(line); } catch (e) { return; }
+                root.podsTrackConnection();
                 var m = root.pods.listening_mode || 0;
                 if (m === root.podsPendingMode) { root.podsPendingMode = 0; root.podsDevMode = m; podsModeSettle.stop(); }
                 else if (root.podsDevMode === 0 || m === 0) root.podsDevMode = m;
@@ -2597,7 +2673,16 @@ Scope {
     }
     Timer { interval: 4000; repeat: true; triggeredOnStart: true; running: root.showAirPods && !podsSock.connected; onTriggered: if (!podsProbe.running) podsProbe.running = true }
     onShowAirPodsChanged: if (!showAirPods) podsSock.connected = false
-    Timer { id: podsPendingTimer; interval: 3000; onTriggered: root.podsPendingMode = 0 }
+    Timer {
+        id: podsPendingTimer
+        interval: 3000
+        onTriggered: {
+            if (root.podsPendingMode > 0) root.podsRefused = root.podsRefused.concat([root.podsPendingMode]);
+            root.podsPendingMode = 0;
+        }
+    }
+    Timer { id: podsCardDelay; interval: 2500; onTriggered: if (root.podsCardWait) root.podsShowCard() }
+    Timer { id: podsCardTimer; interval: 4000; onTriggered: root.podsCardVisible = false }
     Timer { id: podsModeSettle; interval: 600; onTriggered: root.podsDevMode = root.podsNextMode }
 
     property int btConnected: 0
@@ -5256,7 +5341,7 @@ Scope {
                 }
                 // bounding box of all glass that is on screen right now (popovers, notification popups) + a refraction margin
                 readonly property rect glassRect: {
-                    var items = [menuPop, cc, cal, wifiPop, btPop, trayPop, notifPop, toastArea, volPop, kbPop], x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, any = false;
+                    var items = [menuPop, cc, cal, wifiPop, btPop, podsPop, trayPop, notifPop, toastArea, volPop, kbPop], x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, any = false;
                     for (var i = 0; i < items.length; i++) {
                         var it = items[i];
                         if (!it.visible) continue;
@@ -5266,7 +5351,7 @@ Scope {
                     return any ? Qt.rect(x0 - 64, y0 - 64, x1 - x0 + 128, y1 - y0 + 128) : Qt.rect(0, 0, 0, 0);
                 }
                 readonly property bool isMenu: ["apple", "app", "file", "edit", "view", "window", "help"].indexOf(pop) >= 0
-                readonly property bool anyVisible: menuPop.visible || cc.visible || cal.visible || wifiPop.visible || btPop.visible || trayPop.visible || notifPop.visible || toastArea.visible || volPop.visible || kbPop.visible
+                readonly property bool anyVisible: menuPop.visible || cc.visible || cal.visible || wifiPop.visible || btPop.visible || podsPop.visible || trayPop.visible || notifPop.visible || toastArea.visible || volPop.visible || kbPop.visible
                 onAnyVisibleChanged: root.popCount += (anyVisible ? 1 : -1)
                 onPopChanged: {
                     if (pop !== "" && pop !== "spot") toneT.restart();
@@ -7934,58 +8019,7 @@ Scope {
                         }
                         Rectangle { width: parent.width; height: 1; color: pc.pp.sep }
 
-                        // battery: one cell for over-ear AirPods (Max), else left / right / case
-                        Row {
-                            visible: pc.on
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            spacing: 18
-                            Repeater {
-                                model: {
-                                    var o = [];
-                                    if (pc.d.headphone) o.push({ label: I18n.tr("AirPods"), b: pc.d.headphone });
-                                    if (pc.d.left) o.push({ label: I18n.tr("Left"), b: pc.d.left });
-                                    if (pc.d.right) o.push({ label: I18n.tr("Right"), b: pc.d.right });
-                                    if (pc.d.case) o.push({ label: I18n.tr("Case"), b: pc.d.case });
-                                    return o;
-                                }
-                                delegate: Column {
-                                    required property var modelData
-                                    readonly property var b: modelData.b
-                                    spacing: 4
-                                    opacity: b.connected ? 1 : 0.45
-                                    Row {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        spacing: 5
-                                        // battery capsule
-                                        Item {
-                                            width: 25; height: 12; anchors.verticalCenter: parent.verticalCenter
-                                            Rectangle {
-                                                width: 22; height: 12; radius: 3.5
-                                                color: "transparent"; border.width: 1; border.color: Qt.alpha(pc.pp.fg, 0.55)
-                                                Rectangle {
-                                                    x: 2; y: 2; height: parent.height - 4; radius: 2
-                                                    width: Math.max(1.5, (parent.width - 4) * Math.min(100, b.level) / 100)
-                                                    color: b.charging ? "#30D158" : (b.level <= 20 ? "#FF453A" : pc.pp.fg)
-                                                }
-                                            }
-                                            Rectangle { x: 23; y: 4; width: 2; height: 4; radius: 1; color: Qt.alpha(pc.pp.fg, 0.55) }
-                                        }
-                                        Text {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            text: b.level + "%" + (b.charging ? " \u26A1" : "")
-                                            color: pc.pp.fg
-                                            font.family: root.fontForWeight(Font.DemiBold, pc.pp.fam); font.pixelSize: 13; font.weight: Font.DemiBold
-                                        }
-                                    }
-                                    Text {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        text: modelData.label
-                                        color: pc.pp.fg2
-                                        font.family: root.fontForWeight(Font.Normal, pc.pp.fam); font.pixelSize: 11
-                                    }
-                                }
-                            }
-                        }
+                        PodsBattery { visible: pc.on && root.podsCells.length > 0; anchors.horizontalCenter: parent.horizontalCenter; pp: pc.pp }
 
                         // Noise Control: round buttons like the macOS AirPods menu
                         Text {
@@ -8000,11 +8034,11 @@ Scope {
                             Repeater {
                                 model: {
                                     var m = [];
-                                    if (pc.d.allow_off) m.push({ v: 1, label: I18n.tr("Off") });
+                                    m.push({ v: 1, label: I18n.tr("Off") });
                                     m.push({ v: 3, label: I18n.tr("Transparency") });
                                     m.push({ v: 4, label: I18n.tr("Adaptive") });
                                     m.push({ v: 2, label: I18n.tr("Noise Cancellation") });
-                                    return m;
+                                    return m.filter(x => root.podsRefused.indexOf(x.v) < 0);
                                 }
                                 delegate: Item {
                                     id: nm
@@ -8099,6 +8133,18 @@ Scope {
                         }
 
                         Rectangle { width: parent.width; height: 1; color: pc.pp.sep }
+                        Item {
+                            visible: pc.on
+                            width: parent.width; height: 28
+                            Rectangle { anchors.fill: parent; radius: 8; color: root.accent; visible: dma.containsMouse }
+                            Text {
+                                x: 8; anchors.verticalCenter: parent.verticalCenter
+                                text: I18n.tr("Disconnect")
+                                color: dma.containsMouse ? "#FFFFFF" : pc.pp.fg
+                                font.family: root.fontForWeight(Font.Normal, pc.pp.fam); font.pixelSize: 13
+                            }
+                            MouseArea { id: dma; anchors.fill: parent; hoverEnabled: true; onClicked: { root.podsSend("disconnect"); ui.pop = ""; } }
+                        }
                         Item {
                             width: parent.width; height: 28
                             Rectangle { anchors.fill: parent; radius: 8; color: root.accent; visible: oma.containsMouse }
@@ -9799,7 +9845,7 @@ Scope {
         PanelWindow {
             id: osdWin
             screen: perScreen.modelData
-            readonly property bool shown: ui.toastScreen && (root.osdVisible || levelOsd.opacity > 0)
+            readonly property bool shown: ui.toastScreen && (root.osdVisible || levelOsd.opacity > 0 || root.podsCardVisible || podsCard.opacity > 0)
             visible: shown
             onShownChanged: root.popCount += (shown ? 1 : -1)     // keeps the window-geometry poller running while it is up
             anchors { left: true; right: true; top: true; bottom: true }
@@ -9820,7 +9866,70 @@ Scope {
                     active: root.liquidActive
                     sourceComponent: backdropComp
                     onLoaded: { item.hostShown = Qt.binding(function () { return osdWin.visible; });
-                                item.region = Qt.binding(function () { return Qt.rect(levelOsd.x - 96, levelOsd.y - 96, levelOsd.width + 192, levelOsd.height + 192); }); }
+                                item.region = Qt.binding(function () { var h = podsCard.visible ? podsCard.y + podsCard.height - levelOsd.y : levelOsd.height;
+                                                                          return Qt.rect(levelOsd.x - 96, levelOsd.y - 96, levelOsd.width + 192, h + 192); }); }
+                }
+
+                // AirPods just connected: name and battery for a few seconds (below the volume popup when both are up)
+                Item {
+                    id: podsCard
+                    z: 999
+                    width: 256; height: podsCardCol.height + 32
+                    x: osdRoot.width - width - 22
+                    y: root.barH + 14 + (levelOsd.visible ? levelOsd.height + 10 : 0)
+                    visible: ui.toastScreen && opacity > 0
+                    opacity: root.podsCardVisible ? 1 : 0
+                    scale: root.podsCardVisible ? 1 : 0.94
+                    transformOrigin: Item.TopRight
+                    Behavior on opacity { NumberAnimation { duration: 200 } }
+                    Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                    Behavior on y { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                    LGlass {
+                        anchors.fill: parent
+                        backdrop: osdBackdrop.item
+                        shaderUrl: root.glassShaderUrl
+                        liquid: root.liquidActive
+                        dark: root.effDark
+                        bx: podsCard.x; by: podsCard.y
+                        cornerR: 26
+                        tint: root.glassOpacity
+                        thickness: 22
+                        strength: 0.8 * root.glassLiquid
+                        rim: root.glassRim
+                        grain: root.glassGrain
+                        blur: root.glassBlur
+                        debug: root.glassDebug
+                        onShaderError: root.glassState = "failed"
+                        rimTint: 1
+                        ringW: 1.4
+                        shadowAmt: 0
+                        flatInner: 1
+                    }
+                    MenuBorder { z: 2; anchors.fill: parent; cornerR: 26; dark: root.effDark; tint: root.menuBorderColor; outline: false }
+                    Column {
+                        id: podsCardCol
+                        z: 3
+                        x: 16; y: 16
+                        width: parent.width - 32
+                        spacing: 12
+                        Column {
+                            width: parent.width
+                            spacing: 2
+                            Text {
+                                width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
+                                text: root.pods.name || I18n.tr("AirPods")
+                                color: pal.fg
+                                font.family: root.fontForWeight(Font.DemiBold, pal.fam); font.pixelSize: 15; font.weight: Font.DemiBold
+                            }
+                            Text {
+                                width: parent.width; horizontalAlignment: Text.AlignHCenter
+                                text: I18n.tr("Connected")
+                                color: pal.fg2
+                                font.family: root.fontForWeight(Font.Normal, pal.fam); font.pixelSize: 12
+                            }
+                        }
+                        PodsBattery { visible: root.podsCells.length > 0; anchors.horizontalCenter: parent.horizontalCenter; pp: pal }
+                    }
                 }
 
                 Item {
