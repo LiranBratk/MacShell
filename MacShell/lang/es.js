@@ -120,6 +120,7 @@ var strings = {
     "Dock": "Dock",
     "Show": "Mostrar",
     "Open": "Abrir",
+    "Move to Here": "Mover aquí",
     "Quit": "Salir",
     "Keep in Dock": "Mantener en el Dock",
     "Kept in Dock": "En el Dock",
