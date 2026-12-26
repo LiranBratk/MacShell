@@ -684,6 +684,7 @@ var strings = {
     "No recent files": "Нет недавних файлов",
 
     // Projection menu (Super+P)
+    "Projection": "Проекция",
     "Mirror": "Дублировать",
     "Extend": "Расширить",
     "External Only": "Только внешний",

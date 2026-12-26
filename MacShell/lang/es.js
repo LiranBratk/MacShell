@@ -706,6 +706,7 @@ var strings = {
     "Loading…": "Cargando…",
 
     // Projection menu (Super+P)
+    "Projection": "Proyección",
     "Mirror": "Duplicar",
     "Extend": "Ampliar",
     "External Only": "Solo externa",
