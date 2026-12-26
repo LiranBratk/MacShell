@@ -4500,8 +4500,20 @@ Scope {
         return out;
     }
 
+    // Go to a window (and its workspace) but leave the cursor where it is: Hyprland moves it to the middle of every window that
+    // is focused by a program, so that is switched off while this one gets the focus and then set back to what it was.
+    function focusWindow(tl) {
+        var v = Hyprland.toplevels.values, addr = "";
+        for (var i = 0; i < v.length; i++) if (v[i].wayland === tl) addr = String(v[i].address).replace(/^0x/, "");
+        if (!/^[0-9a-f]+$/i.test(addr)) { tl.activate(); return; }
+        Quickshell.execDetached(["hyprctl", "eval",
+            'local old = hl.get_config("cursor.no_warps"); hl.config({ cursor = { no_warps = true } }); '
+            + 'pcall(function() hl.dispatch(hl.dsp.focus({ window = "address:0x' + addr + '" })); hl.dispatch(hl.dsp.window.bring_to_top()) end); '
+            + 'hl.config({ cursor = { no_warps = old } })']);
+    }
+
     function activate(item, forceNew) {
-        if (item.kind === "win") { if (item.tl) item.tl.activate(); return; }
+        if (item.kind === "win") { if (item.tl) focusWindow(item.tl); return; }
         if (item.special === "apps") { if (bar) bar.spotOpen("apps"); return; }
         if (item.special === "trash") {
             // the file manager first (Dolphin understands trash:/ natively); xdg-open only as the last resort
@@ -4515,7 +4527,7 @@ Scope {
         if (wins.length > 0 && !forceNew) {
             var idx = -1;
             for (var i = 0; i < wins.length; i++) if (wins[i].activated) idx = i;
-            wins[(idx + 1) % wins.length].activate();
+            focusWindow(wins[(idx + 1) % wins.length]);
             return;
         }
         if (item.entry || item.key) {
@@ -4619,7 +4631,7 @@ Scope {
                 (function (w) {
                     var t = w.title && w.title.length > 0 ? w.title : item.name;
                     m.push({ kind: "item", label: (w.activated ? "\u2713  " : "") + t,
-                             run: function () { w.activate(); } });
+                             run: function () { root.focusWindow(w); } });
                 })(wins[i]);
             }
             m.push({ kind: "sep" });
