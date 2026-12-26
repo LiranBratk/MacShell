@@ -8,6 +8,7 @@ import Quickshell.Io
 import Quickshell.Services.Mpris
 import Quickshell.Services.UPower
 import "I18n.js" as I18n
+import "NowPlaying.js" as NowPlaying
 
 Item {
     id: ls
@@ -669,14 +670,7 @@ Item {
     readonly property Item coverOld: coverIdx === 0 ? coverB : coverA
 
     // ═════════════ NOW PLAYING ═════════════
-    readonly property var player: {
-        var ps = Mpris.players.values, best = null;
-        for (var i = 0; i < ps.length; i++) {
-            if (ps[i].isPlaying) return ps[i];
-            if (!best && ps[i].trackTitle) best = ps[i];
-        }
-        return best;
-    }
+    readonly property var player: NowPlaying.pick(Mpris.players.values)
     readonly property bool hasMedia: player !== null && player !== undefined && (player.trackTitle || "") !== ""
     // Apple "artwork mode" (tap the cover: it leaves the bubble, as wide as the bubble) and Apple Music style lyrics
     // (lyrics button). Only one at a time.

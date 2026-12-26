@@ -16,6 +16,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Services.Mpris
 import "I18n.js" as I18n
+import "NowPlaying.js" as NowPlaying
 
 Scope {
     id: root
@@ -356,15 +357,8 @@ Scope {
     Timer { id: saveTimer; interval: 400; onTriggered: root.saveSettings() }
 
     // ───────────── music player (MPRIS) ─────────────
-    // the player that is playing, otherwise the first one (same rule as the Menu Bar's media widget)
-    readonly property var player: {
-        var ps = Mpris.players.values, best = null;
-        for (var i = 0; i < ps.length; i++) {
-            if (ps[i].isPlaying) return ps[i];
-            if (!best) best = ps[i];
-        }
-        return best;
-    }
+    // the same player as the Menu Bar and the lock screen
+    readonly property var player: NowPlaying.pick(Mpris.players.values)
     // MPRIS does not announce the playback position; ask for it once a second while something plays and a Player widget exists
     Timer {
         interval: root.lyricsWanted ? 250 : 1000        // quicker while lyrics are open, so lines change on time
