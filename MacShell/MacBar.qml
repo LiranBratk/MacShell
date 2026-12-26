@@ -79,6 +79,7 @@ import Quickshell.Services.Notifications
 import "EmojiData.js" as EmojiData
 import "EmojiHebrew.js" as EmojiHebrew
 import "I18n.js" as I18n
+import "NowPlaying.js" as NowPlaying
 import "Fonts.js" as Fonts
 
 Scope {
@@ -2411,14 +2412,7 @@ Scope {
                                                      || bat.state === UPowerDeviceState.FullyCharged)
 
     // media
-    readonly property var player: {
-        var ps = Mpris.players.values, best = null;
-        for (var i = 0; i < ps.length; i++) {
-            if (ps[i].isPlaying) return ps[i];
-            if (!best) best = ps[i];
-        }
-        return best;
-    }
+    readonly property var player: NowPlaying.pick(Mpris.players.values)
 
     // wifi
     property bool wifiOn: true
