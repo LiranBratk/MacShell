@@ -2400,6 +2400,43 @@ Scope {
         return best;
     }
 
+    // Go to the window of the app that plays, on whatever workspace it is. Without a window the player is asked to show itself.
+    function openPlayer(pl) {
+        if (!pl || playerWin.running) return;
+        playerWin.pl = pl;
+        playerWin.running = true;
+    }
+    // Chromium browsers all call themselves "chromium-browser", but the name on the bus ends with the pid their windows have.
+    // Several windows: the one titled like the song or video, then a normal window before a web app's, then the last used.
+    function playerWindow(list, pl) {
+        var m = /\.instance_?(\d+)/.exec(pl.dbusName || ""), pid = m ? Number(m[1]) : 0;
+        var dock = root.hub.dock, song = (pl.trackTitle || "").toLowerCase();
+        var keys = [pl.desktopEntry, pl.identity].filter(function (x) { return !!x; }).map(function (x) { return dock.keyOf(x); });
+        var found = list.filter(function (c) { return c.class && ((pid > 0 && c.pid === pid) || keys.indexOf(dock.keyOf(c.class)) >= 0); });
+        function rank(c) { return (song !== "" && c.title.toLowerCase().indexOf(song) >= 0 ? 0 : 2) + (c.class.indexOf("__") >= 0 ? 1 : 0); }
+        found.sort(function (a, b) { return rank(a) - rank(b) || a.focusHistoryID - b.focusHistoryID; });
+        return found[0] || null;
+    }
+    Process {
+        id: playerWin
+        property var pl: null
+        command: ["hyprctl", "-j", "clients"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var pl = playerWin.pl, c = null, tls = Hyprland.toplevels.values;
+                playerWin.pl = null;
+                if (!pl) return;                                  // it quit meanwhile
+                try { c = root.playerWindow(JSON.parse(text), pl); } catch (err) { console.log("[macbar] player window:", err); }
+                for (var i = 0; c && i < tls.length; i++)
+                    if (tls[i].wayland && "0x" + String(tls[i].address).replace(/^0x/, "") === c.address) {
+                        root.hub.dock.activate({ kind: "win", tl: tls[i].wayland });
+                        return;
+                    }
+                if (pl.canRaise) pl.raise();
+            }
+        }
+    }
+
     // wifi
     property bool wifiOn: true
     property string wifiSsid: ""
@@ -8245,6 +8282,9 @@ Scope {
                             id: np
                             t: ccPal; gx: ccg
                             readonly property var pl: root.player
+                            // a click beside the buttons goes to the app that plays
+                            clickable: !!pl
+                            onClicked: { ui.pop = ""; root.openPlayer(pl); }
                             // 2x2 = cover on top, title, buttons at the bottom; 4x2 (wide) = cover on the left, title + AirPlay,
                             // the three buttons and the progress bar on the right
                             readonly property bool wide: width > 200
