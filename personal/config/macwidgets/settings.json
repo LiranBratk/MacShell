@@ -17,8 +17,26 @@
       "style": "liquid",
       "size": "large",
       "mode": "auto",
-      "x": 1077,
+      "x": 42,
       "y": 56
+    },
+    {
+      "id": "wbat1",
+      "type": "batteries",
+      "style": "liquid",
+      "size": "small",
+      "mode": "auto",
+      "x": 42,
+      "y": 460
+    },
+    {
+      "id": "wshort1",
+      "type": "shortcuts",
+      "style": "liquid",
+      "size": "medium",
+      "mode": "auto",
+      "x": 1491,
+      "y": 460
     }
   ]
 }

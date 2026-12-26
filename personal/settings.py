@@ -27,7 +27,7 @@ def public(name, text):
         for key in PRIVATE.get(name, []):
             data.pop(key, None)
         if name == "macdock/pinned.json":
-            data = [app for app in data if "notes_note" not in app]  # the id holds my iCloud user id
+            data = [app for app in data if app and "notes_note" not in app]  # the id holds my iCloud user id
         if name == "macwidgets/settings.json":
             data["widgets"] = [{k: w[k] for k in WIDGET_KEYS if k in w} for w in data.get("widgets", [])]
         text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
