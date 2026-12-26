@@ -18,6 +18,8 @@ hl.bind("SUPER + period",     hl.dsp.exec_cmd(qs .. "spotlight emoji"))
 hl.bind("SUPER + Space",      hl.dsp.exec_cmd(qs .. "spotlight toggle"))
 hl.bind("SUPER + TAB",        hl.dsp.exec_cmd(qs .. "switcher next"))
 hl.bind("CTRL + ALT + W",     hl.dsp.exec_cmd(qs .. "wallpapers toggle"))
+pcall(hl.unbind, "SUPER + P")   -- Hyprland's example config has "pseudo" on it
+hl.bind("SUPER + P",          hl.dsp.exec_cmd(qs .. "projection next"))
 hl.bind("PRINT",              hl.dsp.exec_cmd(qs .. "screenshot region"))
 
 -- Hardware keys (laptop buttons too): volume, mute, brightness, media. MacShell handles them itself and shows its
@@ -82,4 +84,66 @@ hl.on("monitor.removed", lid.later)
 hl.on("hyprland.start",  lid.later)
 -- (also sent for the very first load, when there are no screens yet and a timer would crash Hyprland)
 hl.on("config.reloaded", function() if #hl.get_monitors() > 0 then lid.later() end end)
+
+-- Super+P, the projection menu. The shell calls this with the built-in screen and the names of all the others, because
+-- hl.get_monitors() leaves out screens that are off or mirrored.
+local projection = { off = nil, waiting = nil }
+local function connected(name)
+    for card = 0, 9 do
+        local f = io.open("/sys/class/drm/card" .. card .. "-" .. name .. "/status")
+        if f then local s = f:read("l"); f:close(); return s ~= "disconnected" end
+    end
+    return true
+end
+local function is_on(name)
+    for _, m in ipairs(hl.get_monitors()) do if m.name == name then return true end end
+    return false
+end
+function macshell_project(mode, main, others, scales)
+    lid.saved, projection.off, projection.waiting = {}, nil, nil
+    if mode ~= "external" and not is_on(main) then
+        -- a screen that is still switching on can't be mirrored: finish that first
+        hl.monitor({ output = main, disabled = false })
+        if mode == "mirror" then
+            hl.timer(function() if is_on(main) then macshell_project(mode, main, others, scales) end end, { timeout = 500, type = "oneshot" })
+            return
+        end
+    end
+    for _, name in ipairs(others) do
+        -- the mirror has to be cleared by name: a rule without it keeps the old one
+        hl.monitor({ output = name, mode = "preferred", position = "auto", scale = scales and scales[name] or "auto",
+                     mirror = mode == "mirror" and main or "", disabled = mode == "internal" })
+    end
+    if mode == "external" then
+        projection.off = main
+        -- only once the other screen is really on
+        hl.timer(function()
+            if projection.off == main and #hl.get_monitors() > 1 then hl.monitor({ output = main, disabled = true }) end
+        end, { timeout = 500, type = "oneshot" })
+    elseif mode == "internal" then
+        -- a screen that is off sends no event when it is unplugged. Forget the choice then, or the next projector stays dark.
+        projection.waiting = others
+        local function check()
+            if projection.waiting ~= others then return end
+            for _, name in ipairs(others) do
+                if not connected(name) then
+                    projection.waiting = nil
+                    for _, o in ipairs(others) do hl.monitor({ output = o, disabled = false }) end
+                    return
+                end
+            end
+            hl.timer(check, { timeout = 2000, type = "oneshot" })
+        end
+        hl.timer(check, { timeout = 2000, type = "oneshot" })
+    end
+end
+-- "external only" and the last external screen is gone: the built-in one comes back
+hl.on("monitor.removed", function(gone)
+    if not projection.off or (gone and gone.name == projection.off) then return end
+    for _, m in ipairs(hl.get_monitors()) do
+        if m.name ~= "FALLBACK" and m.name ~= projection.off and not (gone and m.name == gone.name) then return end
+    end
+    hl.monitor({ output = projection.off, disabled = false })
+    projection.off = nil
+end)
 -- <<< MacShell module <<<

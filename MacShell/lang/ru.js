@@ -681,5 +681,13 @@ var strings = {
     "Yesterday": "Вчера",
     "days ago": "дн. назад",
     "Loading recent files…": "Загрузка недавних файлов…",
-    "No recent files": "Нет недавних файлов"
+    "No recent files": "Нет недавних файлов",
+
+    // Projection menu (Super+P)
+    "Mirror": "Дублировать",
+    "Extend": "Расширить",
+    "External Only": "Только внешний",
+    "Built-in Only": "Только встроенный",
+    "Current": "Сейчас",
+    "Connect a projector or a screen": "Подключите проектор или экран"
 };

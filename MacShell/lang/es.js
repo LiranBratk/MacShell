@@ -703,5 +703,13 @@ var strings = {
     "Paused": "En pausa",
     "Running": "En ejecución",
     "No alarms": "Sin alarmas",
-    "Loading…": "Cargando…"
+    "Loading…": "Cargando…",
+
+    // Projection menu (Super+P)
+    "Mirror": "Duplicar",
+    "Extend": "Ampliar",
+    "External Only": "Solo externa",
+    "Built-in Only": "Solo integrada",
+    "Current": "Actual",
+    "Connect a projector or a screen": "Conecta un proyector o una pantalla"
 };

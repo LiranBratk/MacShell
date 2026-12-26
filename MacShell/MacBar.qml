@@ -5169,6 +5169,60 @@ Scope {
         function cancel(): void { root.swCancel(); }
     }
 
+    // ═════════════ PROJECTION (SUPER + P): what a projector or a second screen shows ═════════════
+    // Every SUPER + P moves to the next choice, Return or a click applies it. The screens themselves are switched by
+    // macshell_project() in macshell.lua, so unplugging the projector is handled even when the shell is not running.
+    property bool pjOpen: false
+    property int pjIndex: 0
+    property string pjMain: ""               // the built-in screen (without one: the first)
+    property var pjOthers: []                // names of all the other connected screens, also when they are off or mirrored
+    property string pjScales: ""             // Lua table: projectors often report no size, and "auto" then makes everything twice as big
+    property string pjMode: ""               // what is on now: mirror | extend | external | internal
+    readonly property var pjChoices: [
+        { mode: "mirror",   label: I18n.tr("Mirror") },
+        { mode: "extend",   label: I18n.tr("Extend") },
+        { mode: "external", label: I18n.tr("External Only") },
+        { mode: "internal", label: I18n.tr("Built-in Only") }
+    ]
+    Process {
+        id: pjProc
+        command: ["hyprctl", "-j", "monitors", "all"]
+        stdout: StdioCollector { onStreamFinished: { try { root.pjRead(JSON.parse(text)); } catch (e) { console.log("[projection]", e); } } }
+    }
+    // while the menu is open a projector that is plugged in shows up by itself
+    Timer { interval: 1000; repeat: true; running: root.pjOpen; onTriggered: pjProc.running = true }
+    function pjRead(mons) {
+        var main = mons.find(m => /^(eDP|LVDS|DSI)/.test(m.name)) || mons[0];
+        if (!main) return;
+        var others = mons.filter(m => m !== main), lit = others.find(m => !m.disabled);
+        var fresh = pjMode === "";
+        pjMain = main.name;
+        pjOthers = others.map(m => m.name);
+        pjScales = "{ " + others.filter(m => !(m.physicalWidth > 0)).map(m => "[" + JSON.stringify(m.name) + "] = 1").join(", ") + " }";
+        pjMode = !lit ? "internal" : (main.disabled ? "external" : (lit.mirrorOf !== "none" ? "mirror" : "extend"));
+        if (fresh) pjIndex = pjChoices.findIndex(c => c.mode === pjMode);
+    }
+    function pjNext(dir) {
+        if (!pjOpen) { pjMode = ""; pjOpen = true; pjProc.running = true; return; }
+        if (pjOthers.length > 0) pjIndex = (pjIndex + dir + pjChoices.length) % pjChoices.length;
+    }
+    function pjCommit() {
+        if (!pjOpen || pjMode === "") return;
+        pjOpen = false;
+        var mode = pjChoices[pjIndex].mode;
+        if (pjOthers.length === 0) return;
+        var lua = "macshell_project(" + JSON.stringify(mode) + ", " + JSON.stringify(pjMain) + ", { " + pjOthers.map(n => JSON.stringify(n)).join(", ") + " }, " + pjScales + ")";
+        var go = function () { Quickshell.execDetached(["hyprctl", "eval", lua]); };
+        if (hub && hub.closeQuietly) hub.closeQuietly(go); else go();     // no capture may be in flight when a screen goes away
+    }
+    IpcHandler {
+        target: "projection"
+        function next(): void { root.pjNext(1); }
+        function prev(): void { root.pjNext(-1); }
+        function commit(): void { root.pjCommit(); }
+        function cancel(): void { root.pjOpen = false; }
+    }
+
     Variants {
         model: (root.settingsReady && root.barLayerNeeded) ? Quickshell.screens : []
 
@@ -9295,6 +9349,184 @@ Scope {
                             animateWidth: false
                             duration: 320
                         }
+                    }
+                }
+            }
+        }
+
+        // ═════════ Projection menu (SUPER + P) lives in its OWN layer (namespace "macproject") ═════════
+        PanelWindow {
+            id: pjWin
+            screen: perScreen.modelData
+            readonly property bool open: root.pjOpen && ui.toastScreen
+            visible: open || pjPanel.opacity > 0
+            onVisibleChanged: root.popCount += (visible ? 1 : -1)     // keeps the window-geometry poller running while it is open
+            anchors { left: true; right: true; top: true; bottom: true }
+            color: "transparent"
+            exclusionMode: ExclusionMode.Ignore
+
+            WlrLayershell.namespace: "macproject"
+            WlrLayershell.layer: WlrLayer.Overlay
+            WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+
+            Item {
+                id: pjRoot
+                anchors.fill: parent
+                focus: true
+                Keys.onPressed: event => {
+                    if (event.key === Qt.Key_Tab || event.key === Qt.Key_Right) root.pjNext(1);
+                    else if (event.key === Qt.Key_Backtab || event.key === Qt.Key_Left) root.pjNext(-1);
+                    else if (event.key === Qt.Key_Escape) root.pjOpen = false;
+                    else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) root.pjCommit();
+                    else if (event.key === Qt.Key_K) root.keepAwake = !root.keepAwake;
+                    else return;
+                    event.accepted = true;
+                }
+
+                Loader {
+                    id: pjBackdrop
+                    active: root.liquidActive && pjWin.visible
+                    sourceComponent: backdropComp
+                    onLoaded: { item.hostShown = Qt.binding(function () { return pjWin.visible; });
+                                item.region = Qt.binding(function () { return Qt.rect(pjPanel.x - 96, pjPanel.y - 96, pjPanel.width + 192, pjPanel.height + 192); }); }
+                }
+                MouseArea { anchors.fill: parent; onPressed: root.pjOpen = false }      // click outside cancels
+
+                Item {
+                    id: pjPanel
+                    readonly property real cw: 124
+                    readonly property real pad: 14
+                    readonly property bool ready: root.pjOthers.length > 0
+                    width: root.pjChoices.length * cw + 2 * pad
+                    height: pjAwake.y + pjAwake.height + pad
+                    x: Math.round((pjRoot.width - width) / 2)
+                    y: Math.round(pjRoot.height * 0.42 - height / 2)
+                    opacity: pjWin.open && root.pjMode !== "" ? 1 : 0
+                    scale: pjWin.open ? 1 : 0.92
+                    Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                    Behavior on scale { NumberAnimation { duration: 320; easing.type: Easing.OutQuint } }
+
+                    LGlass {
+                        anchors.fill: parent
+                        backdrop: pjBackdrop.item
+                        shaderUrl: root.glassShaderUrl
+                        liquid: root.liquidActive
+                        dark: root.effDark
+                        bx: pjPanel.x; by: pjPanel.y
+                        cornerR: 26
+                        shadowAmt: 0
+                        tint: Math.max(0.5, root.glassOpacity)
+                        thickness: 20
+                        strength: 0.75 * root.glassLiquid
+                        rim: root.glassRim
+                        grain: root.glassGrain
+                        blur: 30
+                        debug: root.glassDebug
+                        onShaderError: root.glassState = "failed"
+                        rimTint: 1
+                        ringW: 1.4
+                    }
+                    MenuBorder { anchors.fill: parent; cornerR: 26; dark: root.effDark; tint: root.menuBorderColor }
+                    MouseArea { anchors.fill: parent }      // a click between the choices does not close the menu
+
+                    Rectangle {
+                        visible: pjPanel.ready
+                        x: pjPanel.pad + root.pjIndex * pjPanel.cw; y: pjPanel.pad
+                        width: pjPanel.cw; height: 96
+                        radius: 17
+                        color: pal.btnOff
+                        Behavior on x { NumberAnimation { duration: 320; easing.type: Easing.OutQuint } }
+                    }
+                    Repeater {
+                        model: root.pjChoices
+                        delegate: Item {
+                            id: pjCell
+                            required property int index
+                            required property var modelData
+                            readonly property string mode: modelData.mode
+                            readonly property bool current: pjPanel.ready && root.pjMode === mode
+                            x: pjPanel.pad + index * pjPanel.cw; y: pjPanel.pad
+                            width: pjPanel.cw; height: 96
+                            opacity: pjPanel.ready ? 1 : 0.35
+                            // the laptop (small) and the other screen (large): filled = it shows a picture
+                            Row {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                y: 16
+                                spacing: 6
+                                Repeater {
+                                    model: [ { w: 30, h: 20, on: pjCell.mode !== "external", no: 1 },
+                                             { w: 44, h: 30, on: pjCell.mode !== "internal", no: pjCell.mode === "extend" ? 2 : 1 } ]
+                                    delegate: Rectangle {
+                                        required property var modelData
+                                        anchors.bottom: parent.bottom
+                                        width: modelData.w; height: modelData.h; radius: 4
+                                        color: modelData.on ? pal.accent : "transparent"
+                                        border.width: 1.5; border.color: modelData.on ? pal.accent : pal.fg3
+                                        Text {
+                                            anchors.centerIn: parent
+                                            visible: parent.modelData.on
+                                            text: parent.modelData.no
+                                            color: "white"
+                                            font.family: root.fontForWeight(Font.DemiBold, pal.fam); font.pixelSize: 12; font.weight: Font.DemiBold
+                                        }
+                                    }
+                                }
+                            }
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                y: 58
+                                text: pjCell.modelData.label
+                                color: pal.fg
+                                font.family: root.fontForWeight(Font.Medium, pal.fam); font.pixelSize: 13; font.weight: Font.Medium
+                            }
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                y: 75
+                                visible: pjCell.current
+                                text: I18n.tr("Current")
+                                color: pal.fg2
+                                font.family: pal.fam; font.pixelSize: 11
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                enabled: pjPanel.ready
+                                hoverEnabled: true
+                                onPositionChanged: root.pjIndex = pjCell.index      // only on real mouse movement, so the keys keep control
+                                onClicked: { root.pjIndex = pjCell.index; root.pjCommit(); }
+                            }
+                        }
+                    }
+                    Text {
+                        id: pjNote
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: pjPanel.pad + 96
+                        height: visible ? 24 : 0
+                        visible: !pjPanel.ready
+                        text: I18n.tr("Connect a projector or a screen")
+                        color: pal.fg
+                        font.family: pal.fam; font.pixelSize: 13
+                    }
+                    // a presentation without touching the keyboard: no screen off, no lock
+                    Rectangle {
+                        id: pjAwake
+                        x: pjPanel.pad; y: pjNote.y + pjNote.height + 8
+                        width: pjPanel.width - 2 * pjPanel.pad; height: 40
+                        radius: 14
+                        color: pjAwakeMouse.containsMouse ? pal.hover : "transparent"
+                        Glyph { id: pjCup; x: 12; anchors.verticalCenter: parent.verticalCenter; kind: "coffee"; color: root.keepAwake ? pal.accent : pal.fg }
+                        Text {
+                            anchors { left: pjCup.right; leftMargin: 10; verticalCenter: parent.verticalCenter }
+                            text: I18n.tr("Keep Awake") + "  (K)"
+                            color: pal.fg
+                            font.family: pal.fam; font.pixelSize: 13
+                        }
+                        Text {
+                            anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                            text: root.keepAwake ? I18n.tr("On") : I18n.tr("Off")
+                            color: root.keepAwake ? pal.accent : pal.fg2
+                            font.family: root.fontForWeight(Font.Medium, pal.fam); font.pixelSize: 13; font.weight: Font.Medium
+                        }
+                        MouseArea { id: pjAwakeMouse; anchors.fill: parent; hoverEnabled: true; onClicked: root.keepAwake = !root.keepAwake }
                     }
                 }
             }
