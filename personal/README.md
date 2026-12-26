@@ -15,7 +15,8 @@ Pull requests labelled **upstream** fit the original project. Those labelled **p
 
 ## Set up a new computer
 
-Needs Hyprland 0.55 or newer, git and python3.
+Needs Hyprland 0.55 or newer, git, python3 and numpy (it makes the sounds; the installer does not add it):
+`sudo dnf install git python3-numpy`
 
 ```bash
 git clone -b local https://github.com/LiranBratk/MacShell ~/dev/MacShell
