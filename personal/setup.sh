@@ -16,6 +16,8 @@ command -v python3 >/dev/null || { echo "python3 is required" >&2; exit 1; }
 python3 personal/settings.py restore
 # --local: this branch as it is, not the newest upstream version. No timer: it would install the stock version
 bash install.sh --local --no-gui --no-auto-update "$@"
+# Copilot and Claude Code in Kitty, for the Shortcuts widget (the ones that are installed)
+bash personal/terminal-apps.sh
 # from now on install.sh and macshell-update refuse to replace this build with the stock one
 mkdir -p "$state"
 pwd > "$state/local-clone"

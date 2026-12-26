@@ -28,6 +28,7 @@ Set by hand afterwards, because this repository is public or the files are large
 - the city of the Weather widget
 - the Notes web app in the Dock
 - the WhiteSur icon theme
+- Copilot and Claude Code: after installing them, run `bash personal/terminal-apps.sh` (adds them as apps that open in Kitty)
 
 ## Update
 
