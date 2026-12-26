@@ -77,6 +77,7 @@ import Quickshell.Services.Pipewire
 import Quickshell.Services.Mpris
 import Quickshell.Services.Notifications
 import "EmojiData.js" as EmojiData
+import "EmojiHebrew.js" as EmojiHebrew
 import "I18n.js" as I18n
 import "Fonts.js" as Fonts
 
@@ -3356,7 +3357,7 @@ Scope {
     }
     Timer { id: pasteTimer; interval: 230; onTriggered: if (root.pasteFn) root.pasteFn() }
 
-    // emoji: search by name / keyword, categories, recents
+    // emoji: search by name / keyword (English, or Hebrew when the query is typed in Hebrew), categories, recents
     // Data comes from the system's own Unicode files when they exist (emoji-test.txt = every emoji with its official name and
     // category, CLDR annotations = search keywords), so it always matches your installed emoji font. EmojiData.js is the fallback.
     property var emojiList: EmojiData.list
@@ -3424,8 +3425,13 @@ Scope {
         var L = root.emojiList, out = [], i;
         q = (q || "").trim().toLowerCase();
         if (q !== "") {
-            var hits = [];
+            var hits = [], he = EmojiHebrew.isHebrew(q) ? EmojiHebrew.matcher(q) : null;
             for (i = 0; i < L.length; i++) {
+                if (he) {
+                    var rank = he(L[i][0]);
+                    if (rank >= 0) hits.push([rank, i]);
+                    continue;
+                }
                 var p = L[i][4].indexOf(q);
                 if (p < 0) continue;
                 var nm = L[i][1].toLowerCase();
