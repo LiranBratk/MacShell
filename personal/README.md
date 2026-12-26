@@ -8,7 +8,6 @@ This fork is [0-ss/MacShell](https://github.com/0-ss/MacShell) plus my own chang
 | `fix/*`, `feat/*` | One change each, cut from `main`, each with a pull request in this fork |
 | `local-tools` | This folder and `update-local.sh` |
 | `local` | `main` with every branch above: what runs on my computer |
-| `claude/goofy-margulis-12101b` | Power profiles with tuned-ppd, one more change like those above |
 | `archive/*` | Old versions of changes, kept as a backup |
 
 Pull requests labelled **upstream** fit the original project. Those labelled **personal** stay here.
