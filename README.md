@@ -103,7 +103,7 @@ The two are installed as **separate** Quickshell configs (neither lives inside t
 
 | File | Purpose |
 |---|---|
-| `shell.qml` | Entry point. Shared hub: window geometry, wallpaper lookup, capture gating. |
+| `shell.qml` | Entry point. Shared hub: window geometry, wallpaper lookup, capture gating. Installed as `MacShellMain.qml`, behind a small `shell.qml` that lets Qt cache the compiled code (a much faster start). |
 | `MacBar.qml` | Menu bar, Control Center, Spotlight, notifications, switcher, screenshots, wallpaper picker. |
 | `MacDock.qml` | Dock, window previews, and the Settings window. |
 | `ClockApp.qml` | The Clock app window (opened from the menu bar clock). |
