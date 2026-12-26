@@ -1,0 +1,24 @@
+{
+  "tempUnit": "C",
+  "widgetScale": 1,
+  "widgets": [
+    {
+      "id": "wmy340afi2sm",
+      "type": "player",
+      "style": "liquid",
+      "size": "large",
+      "mode": "auto",
+      "x": 1491,
+      "y": 56
+    },
+    {
+      "id": "wmy340lql77o",
+      "type": "calendar",
+      "style": "liquid",
+      "size": "large",
+      "mode": "auto",
+      "x": 1077,
+      "y": 56
+    }
+  ]
+}
