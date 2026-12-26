@@ -399,7 +399,8 @@ sees the password. All this needs `evolution-data-server` and PyGObject (`python
 `python3-gobject`, on Debian / Ubuntu `python3-gi` and `gir1.2-ecal-2.0`);
 without them the widget is the plain month.
 
-Batteries shows this computer and every device that reports a battery to UPower (mouse, headphones, keyboard).
+Batteries shows up to five connected devices: headphones, mouse, keyboard. The computer's own battery is in the menu bar. A
+dash means that the device is connected but does not tell its level. Medium has four places and makes room for a fifth.
 
 Shortcuts opens apps. A click goes to the app's window when there is one and starts it otherwise; a middle click always
 opens a new window. The apps are desktop entry ids in `~/.config/macwidgets/shortcuts.json`, for example

@@ -7,6 +7,7 @@ import QtQuick
 import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
+import Quickshell.Bluetooth
 import Quickshell.Services.UPower
 import "I18n.js" as I18n
 import "Fonts.js" as Fonts
@@ -132,23 +133,33 @@ Item {
     }
     Timer { interval: 15 * 60 * 1000; repeat: true; running: root.wantsPhotos && !root.asleep; onTriggered: root.photoIdx++ }
 
-    // batteries: this Mac + anything UPower knows about (headsets, mice, keyboards…)
+    // batteries: what is connected to this computer (its own battery is in the Menu Bar). At most five, in this order: the
+    // AirPods' left, right and case, other headphones, mouse, keyboard. pct -1: connected, but it does not tell its level.
     readonly property var batteries: {
-        var out = [], ds = UPower.devices.values;
-        for (var i = 0; i < ds.length; i++) {
-            var d = ds[i];
-            if (!d.isPresent && !d.isLaptopBattery) continue;
-            if (d.type === UPowerDeviceType.LinePower) continue;
-            var p = d.percentage <= 1.0 ? d.percentage * 100 : d.percentage;
-            if (!(p >= 0)) continue;
-            out.push({ name: d.isLaptopBattery ? I18n.tr("MacBook") : (d.model || I18n.tr("Device")), pct: Math.round(p), laptop: d.isLaptopBattery,
-                       charging: d.state === UPowerDeviceState.Charging || d.state === UPowerDeviceState.FullyCharged,
-                       kind: d.isLaptopBattery ? "laptop"
-                           : (d.type === UPowerDeviceType.Headphones || d.type === UPowerDeviceType.Headset || /head|cloud|buds|pods|ear/i.test(d.model || "")) ? "headphones"
-                           : (d.type === UPowerDeviceType.Mouse || /mouse/i.test(d.model || "")) ? "mouse" : "device" });
+        var out = [], order = ["airpodleft", "airpodright", "airpodcase", "headphones", "mouse", "keyboard", "device"], i, own = {};
+        function add(name, kind, pct, charging, stale) { out.push({ name: name, kind: kind, pct: pct < 0 ? -1 : Math.round(pct), charging: charging, stale: stale }); own[name] = out[out.length - 1]; }
+        // the AirPods menu knows each part (LibrePods); Bluetooth has one number for the pair
+        var pods = bar && bar.pods && bar.pods.connected && bar.podsCells ? bar.podsCells : [];
+        for (i = 0; i < pods.length; i++) add(pods[i].label, pods[i].icon, pods[i].b.level, pods[i].b.charging === true, pods[i].b.connected === false);
+        var bt = Bluetooth.devices.values;
+        for (i = 0; i < bt.length; i++) {
+            var b = bt[i], kind = /mouse|tablet/.test(b.icon) ? "mouse" : /keyboard/.test(b.icon) ? "keyboard" : /audio/.test(b.icon) ? "headphones" : "device";
+            if (!b.connected || (kind === "device" && !b.batteryAvailable)) continue;
+            if (pods.length > 0 && (/pods/i.test(b.name) || b.name === bar.pods.name)) { own[b.name] = {}; continue; }
+            add(b.name, kind, b.batteryAvailable ? b.battery * 100 : -1, false, false);
         }
-        out.sort(function (a, b) { return (b.laptop ? 1 : 0) - (a.laptop ? 1 : 0); });
-        return out;
+        // UPower: devices with their own USB receiver, and levels that Bluetooth did not have
+        var up = UPower.devices.values;
+        for (i = 0; i < up.length; i++) {
+            var d = up[i];
+            if (!d.isPresent || d.isLaptopBattery || d.type === UPowerDeviceType.LinePower) continue;
+            if (own[d.model]) { if (own[d.model].pct < 0) own[d.model].pct = Math.round(d.percentage * 100); continue; }
+            add(d.model || I18n.tr("Device"), d.type === UPowerDeviceType.Mouse ? "mouse" : d.type === UPowerDeviceType.Keyboard ? "keyboard"
+                : d.type === UPowerDeviceType.Headphones || d.type === UPowerDeviceType.Headset ? "headphones" : "device",
+                d.percentage * 100, d.state === UPowerDeviceState.Charging || d.state === UPowerDeviceState.FullyCharged, false);
+        }
+        out.sort(function (a, b) { return order.indexOf(a.kind) - order.indexOf(b.kind); });
+        return out.slice(0, 5);
     }
 
     // shortcuts: apps to open with one click, a list of desktop entry ids like the Dock's pinned.json
@@ -207,9 +218,25 @@ Item {
             else if (k === "rain") { cloud(9, 7, 1.05); c.strokeStyle = rainC; c.lineWidth = 1.4; for (var i = 0; i < 3; i++) { c.beginPath(); c.moveTo(5.6 + i * 3.2, 12.2); c.lineTo(4.6 + i * 3.2, 15.6); c.stroke(); } }
             else if (k === "snow") { cloud(9, 7, 1.05); c.fillStyle = cloudC; for (var j = 0; j < 3; j++) { c.beginPath(); c.arc(5.4 + j * 3.4, 13.8 + (j % 2) * 1.6, 1.0, 0, PI * 2); c.fill(); } }
             else if (k === "storm") { cloud(9, 6.6, 1.05); c.fillStyle = sunC; c.beginPath(); c.moveTo(9.6, 10.6); c.lineTo(6.8, 14.4); c.lineTo(9, 14.4); c.lineTo(7.8, 17.4); c.lineTo(11.6, 13); c.lineTo(9.4, 13); c.lineTo(10.8, 10.6); c.closePath(); c.fill(); }
-            else if (k === "laptop") { c.strokeStyle = wi.color; c.lineWidth = 1.4; c.beginPath(); c.rect(3.5, 4, 11, 7.6); c.stroke(); c.beginPath(); c.moveTo(1.5, 14); c.lineTo(16.5, 14); c.stroke(); }
             else if (k === "headphones") { c.strokeStyle = wi.color; c.lineWidth = 1.5; c.beginPath(); c.arc(9, 10, 6, PI, 0); c.stroke(); c.fillStyle = wi.color; c.fillRect(2.4, 10, 2.8, 5); c.fillRect(12.8, 10, 2.8, 5); }
             else if (k === "mouse") { c.strokeStyle = wi.color; c.lineWidth = 1.4; c.beginPath(); c.moveTo(9, 2.5); c.arcTo(14, 2.5, 14, 8, 4.5); c.arcTo(14, 15.5, 9, 15.5, 4.5); c.arcTo(4, 15.5, 4, 8, 4.5); c.arcTo(4, 2.5, 9, 2.5, 4.5); c.stroke(); c.beginPath(); c.moveTo(9, 3); c.lineTo(9, 7); c.stroke(); }
+            else if (k === "airpodleft" || k === "airpodright") {
+                var lft = k === "airpodleft"; c.fillStyle = wi.color;
+                c.beginPath(); c.arc(lft ? 7.6 : 10.4, 5.8, 3.9, 0, PI * 2); c.fill();
+                c.beginPath(); c.roundedRect(lft ? 8.5 : 6.5, 5.8, 3, 10.4, 1.5, 1.5); c.fill();
+            }
+            else if (k === "airpodcase") {
+                c.strokeStyle = wi.color; c.fillStyle = wi.color; c.lineWidth = 1.4;
+                c.beginPath(); c.roundedRect(2.2, 3.8, 13.6, 10.8, 4.2, 4.2); c.stroke();
+                c.beginPath(); c.moveTo(2.2, 7.8); c.lineTo(15.8, 7.8); c.stroke();
+                c.beginPath(); c.arc(9, 10.6, 0.8, 0, PI * 2); c.fill();
+            }
+            else if (k === "keyboard") {
+                c.strokeStyle = wi.color; c.fillStyle = wi.color; c.lineWidth = 1.4;
+                c.beginPath(); c.roundedRect(1.4, 4.4, 15.2, 9.2, 2, 2); c.stroke();
+                for (var q = 0; q < 8; q++) c.fillRect(3.9 + (q % 4) * 2.9, 6.6 + Math.floor(q / 4) * 2, 1.4, 1.1);
+                c.fillRect(6, 10.7, 6, 1.1);
+            }
             else if (k === "bolt") { c.fillStyle = wi.color; c.beginPath(); c.moveTo(10.6, 1); c.lineTo(3.6, 10.4); c.lineTo(8.4, 10.4); c.lineTo(7.2, 17); c.lineTo(14.4, 7.4); c.lineTo(9.6, 7.4); c.closePath(); c.fill(); }
             else { c.strokeStyle = wi.color; c.lineWidth = 1.4; c.beginPath(); c.rect(3, 5, 12, 8); c.stroke(); }
         }
@@ -235,7 +262,7 @@ Item {
         }
     }
 
-    // one battery: a ring with the device inside and the percentage below. Without `b`: an empty ring.
+    // one battery: a ring with the device inside and the percentage below (a dash when it is not known). Without `b`: an empty ring.
     component BatteryRing: Column {
         id: br
         property var b: null
@@ -243,6 +270,7 @@ Item {
         property real d: 52
         property real textSize: 11
         readonly property color fg: ctx ? ctx.fg : "white"
+        opacity: b && b.stale ? 0.55 : 1        // last known level (the case is closed)
         readonly property color ringColor: b && b.pct <= 20 && !b.charging ? "#FF453A" : "#30D158"
         spacing: textSize * 0.25
         Canvas {
@@ -266,7 +294,7 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             spacing: 1
             WIcon { visible: !!br.b && br.b.charging; anchors.verticalCenter: parent.verticalCenter; width: br.textSize * 0.85; height: width; kind: "bolt"; color: "#30D158" }
-            Text { text: br.b ? br.b.pct + "%" : " "; color: br.fg; font.family: Fonts.forWeight(Font.DemiBold, root.fam); font.pixelSize: br.textSize; font.weight: Font.DemiBold }
+            Text { text: !br.b ? " " : br.b.pct < 0 ? "\u2014" : br.b.pct + "%"; color: br.fg; font.family: Fonts.forWeight(Font.DemiBold, root.fam); font.pixelSize: br.textSize; font.weight: Font.DemiBold }
         }
     }
     Component {
@@ -277,7 +305,7 @@ Item {
             readonly property string size: ctx ? ctx.size : "s"
             readonly property var list: root.batteries
             Text {
-                visible: bw.list.length === 0
+                visible: bw.list.length === 0 && bw.size !== "m"
                 anchors.centerIn: parent
                 width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
                 text: I18n.tr("No Batteries"); color: bw.ctx ? bw.ctx.fg2 : "gray"; font.family: root.fam; font.pixelSize: 13
@@ -293,14 +321,16 @@ Item {
                     delegate: BatteryRing { required property var modelData; b: modelData; ctx: bw.ctx; d: bw.list.length > 1 ? 50 : 88; textSize: bw.list.length > 1 ? 11 : 22 }
                 }
             }
-            // medium: a row of four places
+            // medium: a row of four places, five when that many are connected
             Row {
-                visible: bw.size === "m" && bw.list.length > 0
+                id: places
+                visible: bw.size === "m"
                 anchors.centerIn: parent
-                spacing: 18
+                readonly property bool five: bw.list.length > 4
+                spacing: five ? 11 : 18
                 Repeater {
-                    model: bw.size === "m" ? 4 : 0
-                    delegate: BatteryRing { required property int index; b: bw.list[index] || null; ctx: bw.ctx; d: 62; textSize: 17 }
+                    model: bw.size !== "m" ? 0 : (places.five ? 5 : 4)
+                    delegate: BatteryRing { required property int index; b: bw.list[index] || null; ctx: bw.ctx; d: places.five ? 52 : 62; textSize: places.five ? 15 : 17 }
                 }
             }
             // large: a list with the names
@@ -308,7 +338,7 @@ Item {
                 visible: bw.size === "l"
                 anchors.fill: parent
                 Repeater {
-                    model: bw.size === "l" ? bw.list.slice(0, 7) : []
+                    model: bw.size === "l" ? bw.list : []
                     delegate: Item {
                         id: row
                         required property var modelData
@@ -320,7 +350,7 @@ Item {
                             anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                             spacing: 3
                             WIcon { visible: row.modelData.charging; anchors.verticalCenter: parent.verticalCenter; width: 13; height: 13; kind: "bolt"; color: "#30D158" }
-                            Text { text: row.modelData.pct + "%"; color: row.modelData.pct <= 20 && !row.modelData.charging ? "#FF453A" : (bw.ctx ? bw.ctx.fg : "white"); font.family: Fonts.forWeight(Font.DemiBold, root.fam); font.pixelSize: 15; font.weight: Font.DemiBold }
+                            Text { text: row.modelData.pct < 0 ? "\u2014" : row.modelData.pct + "%"; color: row.modelData.pct >= 0 && row.modelData.pct <= 20 && !row.modelData.charging ? "#FF453A" : (bw.ctx ? bw.ctx.fg : "white"); font.family: Fonts.forWeight(Font.DemiBold, root.fam); font.pixelSize: 15; font.weight: Font.DemiBold }
                         }
                     }
                 }
