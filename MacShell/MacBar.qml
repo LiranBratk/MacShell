@@ -5388,7 +5388,10 @@ Scope {
                     x: 0; y: 0
                     width: win.modelData.width; height: win.modelData.height
                     opacity: 0                      // only ever captured by the glass, never drawn itself
-                    captureSource: root.liquidActive && !root.captureQuiet && !glassBackdrop.item ? win.modelData : null     // fallback only
+                    // fallback only: when the backdrop could not load, not in the instant before it does. A capture asked for then, of a screen
+                    // that was just unplugged, takes the whole shell down.
+                    captureSource: root.liquidActive && !root.captureQuiet && glassBackdrop.status === Loader.Error
+                        && Quickshell.screens.indexOf(win.modelData) >= 0 ? win.modelData : null
                     live: false
                     paintCursor: false
                     property real takenAt: 0
