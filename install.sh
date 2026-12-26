@@ -1440,6 +1440,27 @@ sync_files() { # sync_files <source-folder> <dest> <exclude>...
     fi
 }
 
+# Quickshell loads the config through its own qs:@/ address, and Qt only keeps compiled QML for file:// ones: the whole shell
+# was compiled again at every start (about 5 s). So the installed shell.qml only opens the real one, saved as MacShellMain.qml,
+# by its file:// address. Quickshell still watches the folder and reloads when a file in it changes.
+install_entry() { # install_entry <source-folder> <dest>
+    local main="$1/shell.qml"
+    [ ! -f "$1/MacShellMain.qml" ] || main="$1/MacShellMain.qml"      # the source is itself an installed copy
+    cp -p "$main" "$2/MacShellMain.qml"
+    {
+        grep '^//@' "$main" || true        # Quickshell reads its pragmas from this file only
+        cat <<'QML'
+// Written by install.sh: opens MacShellMain.qml in a way that lets Qt keep the compiled code (see install_entry there).
+import Quickshell
+
+ShellRoot {
+    LazyLoader { active: true; source: "file://" + encodeURI(Quickshell.shellDir) + "/MacShellMain.qml" }
+}
+QML
+    } > "$2/.shell.qml.new"
+    mv -f "$2/.shell.qml.new" "$2/shell.qml"
+}
+
 # the start script used by the autostart line: waits for the compositor, never starts a second copy,
 # restarts the shell when it crashes (and gives up when it dies right away over and over)
 write_start_script() {
@@ -2107,7 +2128,8 @@ fi
 
 step "Installing MacShell to $DEST"
 backup_current "$DEST" "$NAME"
-sync_files "$QML_ROOT" "$DEST" "${EXCLUDES[@]}"
+sync_files "$QML_ROOT" "$DEST" "${EXCLUDES[@]}" shell.qml MacShellMain.qml
+install_entry "$QML_ROOT" "$DEST"
 ok "MacShell files copied"
 if [ -n "$LOCK_ROOT" ]; then
     step "Installing MacLock to $LOCK_DEST"
