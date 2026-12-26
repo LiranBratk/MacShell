@@ -1,7 +1,8 @@
-// The widgets MacShell adds to the desktop widgets: Batteries, Notes, Photos, Reminders, Alarms and Stocks.
+// The widgets MacShell adds to the desktop widgets: Batteries, Shortcuts, Notes, Photos, Reminders, Alarms and Stocks.
+// Batteries and Shortcuts can be added in Settings; the others are not offered there yet.
 // Their contents and the data they show live here; each one is drawn on a CardWidget (the same card, styles and
 // Liquid Glass as the Calendar) by WidgetVisual.qml. Notes and reminders are plain files you can edit anywhere:
-// ~/.config/macwidgets/notes.md and reminders.md.
+// ~/.config/macwidgets/notes.md and reminders.md. So is the list of apps in Shortcuts: shortcuts.json.
 import QtQuick
 import QtQuick.Effects
 import Quickshell
@@ -25,7 +26,7 @@ Item {
     // data is only fetched for widgets that are on the desktop
     function wants(type) { return host ? (host.rev >= 0 && host.count(type) > 0) : false; }
     function comp(type) {
-        return ({ batteries: cBatteries, notes: cNotes, photos: cPhotos, reminders: cReminders, alarms: cAlarms, stocks: cStocks })[type] || null;
+        return ({ batteries: cBatteries, shortcuts: cShortcuts, notes: cNotes, photos: cPhotos, reminders: cReminders, alarms: cAlarms, stocks: cStocks })[type] || null;
     }
 
     // stocks (Yahoo chart API) every 10 min
@@ -47,10 +48,10 @@ Item {
     Timer { interval: 10 * 60 * 1000; repeat: true; running: root.wantsStocks && !root.asleep; onTriggered: stockProc.running = true }
 
     // notes + reminders (plain files you can edit anywhere)
-    FileView { id: notesFile; path: root.cfgDir + "/notes.md"; watchChanges: true; printErrors: false; onFileChanged: reload()
-               onLoadFailed: setText("# Notes\n\nWrite anything here — it shows up on the desktop.\nOpen this file from the Notes widget.\n") }
-    FileView { id: remFile; path: root.cfgDir + "/reminders.md"; watchChanges: true; printErrors: false; onFileChanged: reload()
-               onLoadFailed: setText("- [ ] Try the new widgets\n- [x] Install MacShell\n- [ ] Click a circle to tick it off\n") }
+    FileView { id: notesFile; path: root.wants("notes") ? root.cfgDir + "/notes.md" : ""; watchChanges: true; printErrors: false; onFileChanged: reload()
+               onLoadFailed: if (path !== "") setText("# Notes\n\nWrite anything here — it shows up on the desktop.\nOpen this file from the Notes widget.\n") }
+    FileView { id: remFile; path: root.wants("reminders") ? root.cfgDir + "/reminders.md" : ""; watchChanges: true; printErrors: false; onFileChanged: reload()
+               onLoadFailed: if (path !== "") setText("- [ ] Try the new widgets\n- [x] Install MacShell\n- [ ] Click a circle to tick it off\n") }
     readonly property string notesText: notesFile.loaded ? notesFile.text() : ""
     readonly property var reminders: {
         var t = remFile.loaded ? remFile.text() : "", out = [], l = t.split("\n");
@@ -142,12 +143,29 @@ Item {
             if (!(p >= 0)) continue;
             out.push({ name: d.isLaptopBattery ? I18n.tr("MacBook") : (d.model || I18n.tr("Device")), pct: Math.round(p), laptop: d.isLaptopBattery,
                        charging: d.state === UPowerDeviceState.Charging || d.state === UPowerDeviceState.FullyCharged,
-                       kind: d.isLaptopBattery ? "laptop" : (/head|cloud|buds|pods|ear/i.test(d.model || "") ? "headphones" : (/mouse/i.test(d.model || "") ? "mouse" : "device")) });
+                       kind: d.isLaptopBattery ? "laptop"
+                           : (d.type === UPowerDeviceType.Headphones || d.type === UPowerDeviceType.Headset || /head|cloud|buds|pods|ear/i.test(d.model || "")) ? "headphones"
+                           : (d.type === UPowerDeviceType.Mouse || /mouse/i.test(d.model || "")) ? "mouse" : "device" });
         }
         out.sort(function (a, b) { return (b.laptop ? 1 : 0) - (a.laptop ? 1 : 0); });
         return out;
     }
 
+    // shortcuts: apps to open with one click, a list of desktop entry ids like the Dock's pinned.json
+    FileView { id: shortcutsFile; path: root.wants("shortcuts") ? root.cfgDir + "/shortcuts.json" : ""; watchChanges: true; printErrors: false; onFileChanged: reload() }
+    readonly property var shortcuts: {
+        var all = DesktopEntries.applications.values, ids = [], out = [];       // `all`: look again when the app list changes
+        try { ids = JSON.parse(shortcutsFile.loaded ? shortcutsFile.text() : "[]"); } catch (err) { console.log("[macwidgets] shortcuts.json:", err); }
+        for (var i = 0; all.length > 0 && i < ids.length; i++) {
+            var e = DesktopEntries.byId(String(ids[i]));
+            if (e) out.push({ id: e.id, name: e.name, icon: e.icon });
+        }
+        return out;
+    }
+    // the same as a click in the Dock: go to the app's window when it has one (again: the next one), otherwise start it
+    function openShortcut(id, newWindow) {
+        if (hub && hub.dock) hub.dock.activate({ kind: "app", key: id.toLowerCase(), appId: id }, newWindow);
+    }
 
     component WIcon: Canvas {
         id: wi
@@ -192,6 +210,7 @@ Item {
             else if (k === "laptop") { c.strokeStyle = wi.color; c.lineWidth = 1.4; c.beginPath(); c.rect(3.5, 4, 11, 7.6); c.stroke(); c.beginPath(); c.moveTo(1.5, 14); c.lineTo(16.5, 14); c.stroke(); }
             else if (k === "headphones") { c.strokeStyle = wi.color; c.lineWidth = 1.5; c.beginPath(); c.arc(9, 10, 6, PI, 0); c.stroke(); c.fillStyle = wi.color; c.fillRect(2.4, 10, 2.8, 5); c.fillRect(12.8, 10, 2.8, 5); }
             else if (k === "mouse") { c.strokeStyle = wi.color; c.lineWidth = 1.4; c.beginPath(); c.moveTo(9, 2.5); c.arcTo(14, 2.5, 14, 8, 4.5); c.arcTo(14, 15.5, 9, 15.5, 4.5); c.arcTo(4, 15.5, 4, 8, 4.5); c.arcTo(4, 2.5, 9, 2.5, 4.5); c.stroke(); c.beginPath(); c.moveTo(9, 3); c.lineTo(9, 7); c.stroke(); }
+            else if (k === "bolt") { c.fillStyle = wi.color; c.beginPath(); c.moveTo(10.6, 1); c.lineTo(3.6, 10.4); c.lineTo(8.4, 10.4); c.lineTo(7.2, 17); c.lineTo(14.4, 7.4); c.lineTo(9.6, 7.4); c.closePath(); c.fill(); }
             else { c.strokeStyle = wi.color; c.lineWidth = 1.4; c.beginPath(); c.rect(3, 5, 12, 8); c.stroke(); }
         }
     }
@@ -216,66 +235,152 @@ Item {
         }
     }
 
+    // one battery: a ring with the device inside and the percentage below. Without `b`: an empty ring.
+    component BatteryRing: Column {
+        id: br
+        property var b: null
+        property var ctx: null
+        property real d: 52
+        property real textSize: 11
+        readonly property color fg: ctx ? ctx.fg : "white"
+        readonly property color ringColor: b && b.pct <= 20 && !b.charging ? "#FF453A" : "#30D158"
+        spacing: textSize * 0.25
+        Canvas {
+            id: ring
+            width: br.d; height: br.d
+            readonly property real pct: br.b ? br.b.pct : 0
+            readonly property color col: br.ringColor
+            readonly property color track: Qt.rgba(br.fg.r, br.fg.g, br.fg.b, 0.16)
+            onPctChanged: requestPaint()
+            onColChanged: requestPaint()
+            onTrackChanged: requestPaint()
+            onPaint: {
+                var c = getContext("2d"), m = width / 2, lw = width * 0.09, r = m - lw / 2 - 0.5;
+                c.reset(); c.lineWidth = lw; c.lineCap = "round";
+                c.strokeStyle = track; c.beginPath(); c.arc(m, m, r, 0, Math.PI * 2); c.stroke();
+                if (pct > 0) { c.strokeStyle = col; c.beginPath(); c.arc(m, m, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct / 100); c.stroke(); }
+            }
+            WIcon { visible: br.b !== null; anchors.centerIn: parent; width: br.d * 0.44; height: width; kind: br.b ? br.b.kind : "device"; color: br.fg; tinted: true }
+        }
+        Row {
+            anchors.horizontalCenter: parent.horizontalCenter
+            spacing: 1
+            WIcon { visible: !!br.b && br.b.charging; anchors.verticalCenter: parent.verticalCenter; width: br.textSize * 0.85; height: width; kind: "bolt"; color: "#30D158" }
+            Text { text: br.b ? br.b.pct + "%" : " "; color: br.fg; font.family: Fonts.forWeight(Font.DemiBold, root.fam); font.pixelSize: br.textSize; font.weight: Font.DemiBold }
+        }
+    }
     Component {
         id: cBatteries
         Item {
+            id: bw
             readonly property var ctx: parent ? parent.ctx : null
-            readonly property bool med: ctx && ctx.size !== "s"
+            readonly property string size: ctx ? ctx.size : "s"
             readonly property var list: root.batteries
-            function ringColor(b) { return ctx && ctx.mono ? ctx.fg : (b.pct <= 20 && !b.charging ? "#FF453A" : "#30D158"); }
-            // small: up to four rings
-            Grid {
-                visible: !parent.med
+            Text {
+                visible: bw.list.length === 0
                 anchors.centerIn: parent
-                // one battery is a single column, otherwise the empty second column throws the ring off centre
-                columns: Math.min(2, Math.max(1, Math.min(4, list.length)))
-                spacing: 14
+                width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
+                text: I18n.tr("No Batteries"); color: bw.ctx ? bw.ctx.fg2 : "gray"; font.family: root.fam; font.pixelSize: 13
+            }
+            // small: one large ring, or up to four
+            Grid {
+                visible: bw.size === "s"
+                anchors.centerIn: parent
+                columns: bw.list.length > 1 ? 2 : 1
+                columnSpacing: 16; rowSpacing: 6
                 Repeater {
-                    model: Math.max(1, Math.min(4, list.length))
+                    model: bw.size === "s" ? bw.list.slice(0, 4) : []
+                    delegate: BatteryRing { required property var modelData; b: modelData; ctx: bw.ctx; d: bw.list.length > 1 ? 50 : 88; textSize: bw.list.length > 1 ? 11 : 22 }
+                }
+            }
+            // medium: a row of four places
+            Row {
+                visible: bw.size === "m" && bw.list.length > 0
+                anchors.centerIn: parent
+                spacing: 18
+                Repeater {
+                    model: bw.size === "m" ? 4 : 0
+                    delegate: BatteryRing { required property int index; b: bw.list[index] || null; ctx: bw.ctx; d: 62; textSize: 17 }
+                }
+            }
+            // large: a list with the names
+            Column {
+                visible: bw.size === "l"
+                anchors.fill: parent
+                Repeater {
+                    model: bw.size === "l" ? bw.list.slice(0, 7) : []
                     delegate: Item {
-                        required property int index
-                        readonly property var b: list[index]
-                        width: 58; height: 58
-                        Canvas {
-                            anchors.fill: parent
-                            property real pct: b ? b.pct : 0
-                            property color col: b ? ringColor(b) : "gray"
-                            onPctChanged: requestPaint(); onColChanged: requestPaint()
-                            onPaint: {
-                                var c = getContext("2d"); c.reset(); var r = width / 2 - 3;
-                                c.lineWidth = 5; c.lineCap = "round";
-                                c.strokeStyle = Qt.rgba(1, 1, 1, 0.16); c.beginPath(); c.arc(width / 2, height / 2, r, 0, Math.PI * 2); c.stroke();
-                                c.strokeStyle = col; c.beginPath(); c.arc(width / 2, height / 2, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct / 100); c.stroke();
-                            }
-                        }
-                        WIcon { anchors.centerIn: parent; width: 22; height: 22; anchors.verticalCenterOffset: (b && b.charging) ? -4 : 0; kind: b ? b.kind : "laptop"; color: ctx ? ctx.fg : "white"; tinted: true }
-                        Text {
-                            visible: !!(b && b.charging)
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            anchors.verticalCenter: parent.verticalCenter; anchors.verticalCenterOffset: 13
-                            text: "\u26A1"; color: ctx && ctx.mono ? ctx.fg : "#30D158"; font.family: Fonts.forWeight(Font.Normal, root.fam); font.pixelSize: 10
+                        id: row
+                        required property var modelData
+                        width: parent.width; height: 46
+                        WIcon { anchors.verticalCenter: parent.verticalCenter; width: 26; height: 26; kind: row.modelData.kind; color: bw.ctx ? bw.ctx.fg : "white"; tinted: true }
+                        Text { x: 38; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 38 - pctRow.width - 40; elide: Text.ElideRight; text: row.modelData.name; color: bw.ctx ? bw.ctx.fg : "white"; font.family: Fonts.forWeight(Font.DemiBold, root.fam); font.pixelSize: 15; font.weight: Font.DemiBold }
+                        Row {
+                            id: pctRow
+                            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                            spacing: 3
+                            WIcon { visible: row.modelData.charging; anchors.verticalCenter: parent.verticalCenter; width: 13; height: 13; kind: "bolt"; color: "#30D158" }
+                            Text { text: row.modelData.pct + "%"; color: row.modelData.pct <= 20 && !row.modelData.charging ? "#FF453A" : (bw.ctx ? bw.ctx.fg : "white"); font.family: Fonts.forWeight(Font.DemiBold, root.fam); font.pixelSize: 15; font.weight: Font.DemiBold }
                         }
                     }
                 }
             }
-            // medium: list rows
-            Column {
-                visible: parent.med
-                anchors.fill: parent
-                spacing: 8
+        }
+    }
+    Component {
+        id: cShortcuts
+        Item {
+            id: sw
+            readonly property var ctx: parent ? parent.ctx : null
+            readonly property bool small: !ctx || ctx.size === "s"
+            readonly property var list: root.shortcuts.slice(0, small ? 4 : (ctx.size === "m" ? 8 : 16))
+            readonly property int cols: small ? 2 : 4
+            readonly property int rows: Math.max(1, Math.ceil(list.length / cols))
+            // a single row has room for larger icons
+            readonly property real iconSize: small ? 52 : (rows === 1 ? 62 : 44)
+            readonly property real cellH: small ? 66 : iconSize + 26
+            Text {
+                visible: sw.list.length === 0
+                anchors.centerIn: parent
+                width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                text: I18n.tr("Choose apps in") + " ~/.config/macwidgets/shortcuts.json"; color: sw.ctx ? sw.ctx.fg2 : "gray"; font.family: root.fam; font.pixelSize: 12
+            }
+            Grid {
+                anchors.centerIn: parent
+                columns: sw.cols
                 Repeater {
-                    model: Math.min(4, list.length)
+                    model: sw.list
                     delegate: Item {
-                        required property int index
-                        readonly property var b: list[index]
-                        width: parent.width; height: 26
-                        WIcon { anchors.verticalCenter: parent.verticalCenter; width: 22; height: 22; kind: b.kind; color: ctx ? ctx.fg : "white"; tinted: true }
-                        Text { x: 32; anchors.verticalCenter: parent.verticalCenter; width: 110; elide: Text.ElideRight; text: b.name; color: ctx ? ctx.fg : "white"; font.family: Fonts.forWeight(Font.DemiBold, root.fam); font.pixelSize: 13; font.weight: Font.DemiBold }
-                        Rectangle {
-                            x: 150; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 150 - 54; height: 7; radius: 3.5; color: Qt.rgba(1, 1, 1, 0.16)
-                            Rectangle { width: parent.width * b.pct / 100; height: parent.height; radius: 3.5; color: ringColor(b) }
+                        id: cell
+                        required property var modelData
+                        width: sw.width / sw.cols; height: sw.cellH
+                        Image {
+                            id: appIcon
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            y: sw.small ? (parent.height - height) / 2 : 0
+                            width: sw.iconSize; height: width
+                            source: root.hub && root.hub.dock ? root.hub.dock.iconSrc(cell.modelData.icon) : ""
+                            sourceSize: Qt.size(128, 128)
+                            asynchronous: true; smooth: true; mipmap: true
+                            scale: ma.pressed ? 0.88 : (ma.containsMouse ? 1.06 : 1)
+                            Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
                         }
-                        Text { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: (b.charging ? "⚡" : "") + b.pct + "%"; color: ctx ? ctx.fg : "white"; font.family: Fonts.forWeight(Font.DemiBold, root.fam); font.pixelSize: 13; font.weight: Font.DemiBold }
+                        Text {
+                            visible: !sw.small
+                            anchors.top: appIcon.bottom; anchors.topMargin: 5
+                            width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
+                            text: cell.modelData.name
+                            color: sw.ctx ? sw.ctx.fg : "white"; font.family: root.fam; font.pixelSize: 12
+                        }
+                        MouseArea {
+                            id: ma
+                            anchors.fill: parent
+                            enabled: !root.editing
+                            hoverEnabled: true
+                            acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: mouse => root.openShortcut(cell.modelData.id, mouse.button === Qt.MiddleButton)
+                        }
                     }
                 }
             }
