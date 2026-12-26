@@ -2901,7 +2901,7 @@ Scope {
                             { type: "clock",    name: I18n.tr("Clock"),    hint: I18n.tr("Analog clock face"), styles: [["liquid", I18n.tr("Liquid Glass")], ["light", I18n.tr("Light")], ["dark", I18n.tr("Dark")]] },
                             { type: "player",   name: I18n.tr("Player"),   hint: I18n.tr("Now Playing with controls and lyrics"), styles: [["liquid", I18n.tr("Liquid Glass")], ["light", I18n.tr("Light")], ["dark", I18n.tr("Dark")]] },
                             { type: "image",    name: I18n.tr("Image"),    hint: I18n.tr("Your own picture (you choose the file)"), styles: [["normal", I18n.tr("Photo")]] },
-                            { type: "batteries", name: I18n.tr("Batteries"), hint: I18n.tr("This computer, and a mouse, headphones or keyboard that report their battery"), styles: [["liquid", I18n.tr("Liquid Glass")], ["normal", I18n.tr("Normal")]] },
+                            { type: "batteries", name: I18n.tr("Batteries"), hint: I18n.tr("Up to five connected devices: headphones, mouse, keyboard"), styles: [["liquid", I18n.tr("Liquid Glass")], ["normal", I18n.tr("Normal")]] },
                             { type: "shortcuts", name: I18n.tr("Shortcuts"), hint: I18n.tr("Open your apps with one click (the list is ~/.config/macwidgets/shortcuts.json)"), styles: [["liquid", I18n.tr("Liquid Glass")], ["normal", I18n.tr("Normal")]] }
                         ]
                         delegate: Item {

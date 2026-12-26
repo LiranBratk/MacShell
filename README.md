@@ -382,7 +382,8 @@ An Image widget shows a picture you choose: press **+ S / M / L** on the Image r
 `kdialog` or `yad`). The picture is copied to `~/.config/macwidgets/images`, so it keeps working if the original
 moves. To change it later use **Edit on Desktop** and press **Choose Image…** on the widget.
 
-Batteries shows this computer and every device that reports a battery to UPower (mouse, headphones, keyboard).
+Batteries shows up to five connected devices: headphones, mouse, keyboard. The computer's own battery is in the menu bar. A
+dash means that the device is connected but does not tell its level. Medium has four places and makes room for a fifth.
 
 Shortcuts opens apps. A click goes to the app's window when there is one and starts it otherwise; a middle click always
 opens a new window. The apps are desktop entry ids in `~/.config/macwidgets/shortcuts.json`, for example
