@@ -2634,6 +2634,13 @@ Scope {
         }
         if (podsCardWait && (pods.headphone || pods.left || pods.right)) podsShowCard();     // the battery comes a moment after the connection
     }
+    // LibrePods names a pair that never sent its details after its address: use the name Bluetooth knows
+    function podsNameOf(n) {
+        if (!n) return I18n.tr("AirPods");
+        if (!/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/i.test(n)) return n;
+        for (var i = 0; i < btDevices.length; i++) if (btDevices[i].mac.toUpperCase() === n.toUpperCase()) return btDevices[i].name;
+        return I18n.tr("AirPods");
+    }
     // battery cells: one for over-ear AirPods (Max), else left / right / case
     readonly property var podsCells: {
         var o = [];
@@ -8006,7 +8013,7 @@ Scope {
                             Text {
                                 x: 6; anchors.verticalCenter: parent.verticalCenter
                                 width: parent.width - 110; elide: Text.ElideRight
-                                text: pc.d.name || I18n.tr("AirPods")
+                                text: root.podsNameOf(pc.d.name)
                                 color: pc.pp.fg
                                 font.family: root.fontForWeight(Font.DemiBold, pc.pp.fam); font.pixelSize: 15; font.weight: Font.DemiBold
                             }
@@ -8118,7 +8125,7 @@ Scope {
                                 Text {
                                     x: 32; anchors.verticalCenter: parent.verticalCenter
                                     width: parent.width - 110; elide: Text.ElideRight
-                                    text: modelData.name
+                                    text: root.podsNameOf(modelData.name)
                                     color: sma.containsMouse ? "#FFFFFF" : pc.pp.fg
                                     font.family: root.fontForWeight(Font.Normal, pc.pp.fam); font.pixelSize: 13
                                 }
@@ -9917,7 +9924,7 @@ Scope {
                             spacing: 2
                             Text {
                                 width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
-                                text: root.pods.name || I18n.tr("AirPods")
+                                text: root.podsNameOf(root.pods.name)
                                 color: pal.fg
                                 font.family: root.fontForWeight(Font.DemiBold, pal.fam); font.pixelSize: 15; font.weight: Font.DemiBold
                             }
