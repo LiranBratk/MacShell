@@ -87,7 +87,7 @@ hl.on("config.reloaded", function() if #hl.get_monitors() > 0 then lid.later() e
 
 -- Super+P, the projection menu. The shell calls this with the built-in screen and the names of all the others, because
 -- hl.get_monitors() leaves out screens that are off or mirrored.
-local projection = { off = nil, waiting = nil }
+local projection = { off = nil, turn = 0 }
 local function connected(name)
     for card = 0, 9 do
         local f = io.open("/sys/class/drm/card" .. card .. "-" .. name .. "/status")
@@ -100,42 +100,50 @@ local function is_on(name)
     return false
 end
 function macshell_project(mode, main, others, scales)
-    lid.saved, projection.off, projection.waiting = {}, nil, nil
-    if mode ~= "external" and not is_on(main) then
-        -- a screen that is still switching on can't be mirrored: finish that first
-        hl.monitor({ output = main, disabled = false })
-        if mode == "mirror" then
-            hl.timer(function() if is_on(main) then macshell_project(mode, main, others, scales) end end, { timeout = 500, type = "oneshot" })
-            return
-        end
+    lid.saved, projection.off = {}, nil
+    projection.turn = projection.turn + 1
+    local turn, wait = projection.turn, false
+    local function later(ms, fn)      -- dropped when another choice was made meanwhile
+        hl.timer(function() if projection.turn == turn then fn() end end, { timeout = ms, type = "oneshot" })
     end
-    for _, name in ipairs(others) do
+    local function set(name, off)
         -- the mirror has to be cleared by name: a rule without it keeps the old one
         hl.monitor({ output = name, mode = "preferred", position = "auto", scale = scales and scales[name] or "auto",
-                     mirror = mode == "mirror" and main or "", disabled = mode == "internal" })
+                     mirror = mode == "mirror" and main or "", disabled = off })
     end
-    if mode == "external" then
-        projection.off = main
-        -- only once the other screen is really on
-        hl.timer(function()
-            if projection.off == main and #hl.get_monitors() > 1 then hl.monitor({ output = main, disabled = true }) end
-        end, { timeout = 500, type = "oneshot" })
-    elseif mode == "internal" then
-        -- a screen that is off sends no event when it is unplugged. Forget the choice then, or the next projector stays dark.
-        projection.waiting = others
-        local function check()
-            if projection.waiting ~= others then return end
-            for _, name in ipairs(others) do
-                if not connected(name) then
-                    projection.waiting = nil
-                    for _, o in ipairs(others) do hl.monitor({ output = o, disabled = false }) end
-                    return
+    local function apply()
+        for _, name in ipairs(others) do set(name, mode == "internal") end
+        if mode == "external" then
+            -- only once the other screen is really on
+            later(500, function()
+                if #hl.get_monitors() > 1 then projection.off = main; hl.monitor({ output = main, disabled = true }) end
+            end)
+        elseif mode == "internal" then
+            -- a screen that is off sends no event when it is unplugged. Forget the choice then, or the next projector stays dark.
+            local function check()
+                for _, name in ipairs(others) do
+                    if not connected(name) then
+                        for _, o in ipairs(others) do hl.monitor({ output = o, disabled = false }) end
+                        return
+                    end
                 end
+                later(2000, check)
             end
-            hl.timer(check, { timeout = 2000, type = "oneshot" })
+            later(2000, check)
         end
-        hl.timer(check, { timeout = 2000, type = "oneshot" })
     end
+    if mode ~= "external" and not is_on(main) then
+        hl.monitor({ output = main, disabled = false })
+        wait = mode == "mirror"      -- a screen that is still switching on can't be mirrored
+    end
+    if mode == "extend" or mode == "external" then
+        -- A screen that was switched on or plugged in as a mirror is never announced to the apps, also not when the mirror ends:
+        -- it would stay without a bar, Dock and wallpaper. Off and on again announces it.
+        for _, name in ipairs(others) do
+            if not is_on(name) then set(name, true); wait = true end
+        end
+    end
+    if wait then later(500, apply) else apply() end
 end
 -- "external only" and the last external screen is gone: the built-in one comes back
 hl.on("monitor.removed", function(gone)
