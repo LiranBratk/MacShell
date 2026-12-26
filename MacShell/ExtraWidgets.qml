@@ -222,8 +222,8 @@ Item {
             else if (k === "mouse") { c.strokeStyle = wi.color; c.lineWidth = 1.4; c.beginPath(); c.moveTo(9, 2.5); c.arcTo(14, 2.5, 14, 8, 4.5); c.arcTo(14, 15.5, 9, 15.5, 4.5); c.arcTo(4, 15.5, 4, 8, 4.5); c.arcTo(4, 2.5, 9, 2.5, 4.5); c.stroke(); c.beginPath(); c.moveTo(9, 3); c.lineTo(9, 7); c.stroke(); }
             else if (k === "airpodleft" || k === "airpodright") {
                 var lft = k === "airpodleft"; c.fillStyle = wi.color;
-                c.beginPath(); c.arc(lft ? 7.6 : 10.4, 5.8, 3.9, 0, PI * 2); c.fill();
-                c.beginPath(); c.roundedRect(lft ? 8.5 : 6.5, 5.8, 3, 10.4, 1.5, 1.5); c.fill();
+                c.beginPath(); c.arc(lft ? 10.4 : 7.6, 5.8, 3.9, 0, PI * 2); c.fill();
+                c.beginPath(); c.roundedRect(lft ? 6.5 : 8.5, 5.8, 3, 10.4, 1.5, 1.5); c.fill();
             }
             else if (k === "airpodcase") {
                 c.strokeStyle = wi.color; c.fillStyle = wi.color; c.lineWidth = 1.4;
