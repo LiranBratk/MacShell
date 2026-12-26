@@ -966,8 +966,8 @@ Scope {
                 rrect(12.2, 9.4, 3.3, 5.8, 1.5); ctx.fill();
             } else if (k === "airpodleft" || k === "airpodright") {
                 var lft = k === "airpodleft";
-                circ(lft ? 7.6 : 10.4, 5.8, 3.9); ctx.fill();
-                rrect(lft ? 8.5 : 6.5, 5.8, 3, 10.4, 1.5); ctx.fill();
+                circ(lft ? 10.4 : 7.6, 5.8, 3.9); ctx.fill();
+                rrect(lft ? 6.5 : 8.5, 5.8, 3, 10.4, 1.5); ctx.fill();
             } else if (k === "airpodcase") {
                 rrect(2.2, 3.8, 13.6, 10.8, 4.2); ctx.stroke();
                 line(2.2, 7.8, 15.8, 7.8);
