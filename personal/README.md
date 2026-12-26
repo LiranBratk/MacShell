@@ -1,0 +1,62 @@
+# My MacShell
+
+This fork is [0-ss/MacShell](https://github.com/0-ss/MacShell) plus my own changes. Everything in `personal/` is only for me.
+
+| Branch | What it is |
+| --- | --- |
+| `main` | The original project, unchanged |
+| `fix/*`, `feat/*` | One change each, cut from `main`, each with a pull request in this fork |
+| `local-tools` | This folder and `update-local.sh` |
+| `local` | `main` with `local-tools` and every `fix/*` and `feat/*` branch: what runs on my computer |
+| `claude/goofy-margulis-12101b` | Power profiles with tuned-ppd. Has a pull request, not in `local` yet |
+| `archive/*` | Old versions of changes, kept as a backup |
+
+Pull requests labelled **upstream** fit the original project. Those labelled **personal** stay here.
+
+## Set up a new computer
+
+Needs Hyprland 0.55 or newer, git and python3.
+
+```bash
+git clone -b local https://github.com/LiranBratk/MacShell ~/dev/MacShell
+bash ~/dev/MacShell/personal/setup.sh
+```
+
+Set by hand afterwards, because this repository is public or the files are large:
+
+- wallpapers: copy them to `~/Pictures/Wallpapers`
+- the city of the Weather widget
+- the Notes web app in the Dock
+- the WhiteSur icon theme
+
+## Update
+
+```bash
+bash ~/dev/MacShell/update-local.sh
+```
+
+It merges the newest original version into `local` and installs it. On a conflict nothing is installed. Merging needs
+`git config --global user.name` and `user.email`.
+
+## Save changed settings
+
+```bash
+python3 personal/settings.py save
+git diff personal/config
+```
+
+Read the diff before committing: the repository is public.
+
+## Add a change
+
+Cut a branch from `main`, commit, merge it into `local`, then run `update-local.sh`. Push the branch and `local`.
+
+## Send a change to the original project
+
+Only branches labelled **upstream**. Nothing is sent until this is run:
+
+```bash
+gh pr create --repo 0-ss/MacShell --base main --head LiranBratk:fix/glass-redraw
+```
+
+`feat/calendar-events` contains `fix/calendar-widget-centering`, so send that one first.
