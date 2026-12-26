@@ -5262,6 +5262,21 @@ Scope {
                 property bool spReqCalm: false
                 property int emCat: 0                   // emoji category tab (0 = recents)
                 property bool spHover: false            // spSel was just changed by the pointer, so lists must not scroll to it
+                // A pointer that just rests where the rows appear must not take the selection away from the first result: hovering
+                // selects only after the pointer has really moved since Spotlight opened / the last key press.
+                property bool spAim: false
+                property bool spPtrKnown: false         // false = no pointer position seen since Spotlight opened
+                property point spPtr: Qt.point(0, 0)
+                property point spPtrRest: Qt.point(0, 0)
+                function spHoldHover() { spAim = false; spPtrRest = spPtr; }
+                function spPointerAt(p) {
+                    spPtr = p;
+                    if (!spPtrKnown) { spPtrKnown = true; spPtrRest = p; }
+                    else if (!spAim && Math.abs(p.x - spPtrRest.x) + Math.abs(p.y - spPtrRest.y) > 4) spAim = true;
+                }
+                function spHoverSelect(i) { if (spSel !== i) { spHover = true; spSel = i; } }
+                onSpQueryChanged: spHoldHover()
+                onSpModeChanged: spHoldHover()
                 readonly property int emCols: 12
                 readonly property bool spFull: spMode === "apps" || spMode === "clip" || spMode === "emoji"
                 property var spResults: spMode === "actions" ? root.actionItems(spQuery)
@@ -5311,6 +5326,7 @@ Scope {
                 }
                 function spKey(ev) {
                     var k = ev.key, n = spResults.length;
+                    spHoldHover();
                     if (k === Qt.Key_Escape) { spEscape(); ev.accepted = true; }
                     else if (spMode === "emoji" && (k === Qt.Key_Left || k === Qt.Key_Right || k === Qt.Key_Up || k === Qt.Key_Down)) {
                         var d = k === Qt.Key_Left ? -1 : (k === Qt.Key_Right ? 1 : (k === Qt.Key_Up ? -emCols : emCols));
@@ -5378,6 +5394,7 @@ Scope {
                     if (pop === "wifi") { root.wifiError = ""; root.scanWifi(); root.refreshConnections(); }
                     if (pop === "bt") { root.btError = ""; root.scanBt(); root.refreshBt(); }
                     if (pop === "spot") {
+                        spAim = false; spPtrKnown = false;
                         spMode = "home"; spQuery = ""; spSel = 0; spExpanded = ({}); clipMenu = false;
                         spInput.text = ""; appsInput.text = ""; clipInput.text = ""; emojiInput.text = "";
                         spFocusTimer.restart();
@@ -9755,6 +9772,7 @@ Scope {
             Item {
                 id: spotRoot
                 anchors.fill: parent
+                HoverHandler { onPointChanged: if (hovered) ui.spPointerAt(point.scenePosition) }
 
                 Loader {
                     id: spotBackdrop
@@ -10212,7 +10230,8 @@ Scope {
                                     MouseArea {
                                         anchors.fill: parent
                                         hoverEnabled: true
-                                        onEntered: { if (ui.spSel !== rr.index) { ui.spHover = true; ui.spSel = rr.index; } }
+                                        readonly property bool aimed: containsMouse && ui.spAim
+                                        onAimedChanged: if (aimed) ui.spHoverSelect(rr.index)
                                         onClicked: ui.spActivate(rr.index)
                                     }
                                 }
@@ -10405,7 +10424,8 @@ Scope {
                                     hoverEnabled: true
                                     property point press: Qt.point(0, 0)
                                     property bool dragged: false
-                                    onEntered: { if (ui.spSel !== cr.index) { ui.spHover = true; ui.spSel = cr.index; } }
+                                    readonly property bool aimed: containsMouse && ui.spAim
+                                    onAimedChanged: if (aimed) ui.spHoverSelect(cr.index)
                                     onPressed: mouse => { press = mapToItem(spotRoot, mouse.x, mouse.y); dragged = false; }
                                     onPositionChanged: mouse => {
                                         if (!pressed) return;
@@ -10642,7 +10662,8 @@ Scope {
                                 MouseArea {
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    onEntered: { if (ui.spSel !== ec.index) { ui.spHover = true; ui.spSel = ec.index; } }
+                                    readonly property bool aimed: containsMouse && ui.spAim
+                                    onAimedChanged: if (aimed) ui.spHoverSelect(ec.index)
                                     onClicked: { ui.pop = ""; root.emojiPick(ec.modelData); }
                                 }
                             }
