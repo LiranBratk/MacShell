@@ -383,7 +383,7 @@ Scope {
     property string spotWant: "home"          // which Spotlight panel the next request opens: home | clip | emoji | apps
     property int nightTemp: 4000
     // Control Center: ids of the enabled controls, in order (edit with Control Center → Edit Controls)
-    property var ccControls: ["wifi", "nowplaying", "bluetooth", "airplane", "focus", "record", "nightshift", "keepawake", "display", "sound"]
+    property var ccControls: ["wifi", "nowplaying", "bluetooth", "airplane", "focus", "record", "nightshift", "keepawake", "projection", "display", "sound"]
     // Control Center: where each control sits, "id:col:row" strings (a string list so the settings signature notices changes). Controls
     // without an entry are placed first-fit; once the user edits the layout every control gets an entry, so nothing re-flows by itself.
     property var ccPos: []
@@ -391,6 +391,7 @@ Scope {
     property var ccSizes: []
     property bool ccEditing: false             // Control Center is in "Edit Controls" mode (shows the empty cells and two spare rows)
     property bool ccMigRec: false              // one-time: add the Screen Recording tile to an existing Control Center layout
+    property bool ccMigProj: false             // one-time: add the Projection tile to an existing Control Center layout
     property bool recording: false
     property int recSecs: 0
     property var otherConnections: []
@@ -410,7 +411,7 @@ Scope {
         "barStyle", "barGlass", "glassRim", "glassGrain", "glassLiquid", "glassBlur", "barBgOpacity", "glassRealtime", "liveWallGlass", "glassDebug", "wallpaperPath", "use24h", "language", "showDate",
         "showSeconds", "showBatteryPercent", "showTray", "showSearch",
         "spotlightEnabled", "reduceMotion", "ccEnabled", "notificationsEnabled", "clockAppEnabled", "ccStyle", "barLogoMode", "barCustomLogoPath", "barWidgets", "weekStartsMonday", "terminal", "launcher",
-        "filesCmd", "clipboardCmd", "appUsage", "clipHistory", "clipAutoPaste", "emojiRecent", "screenshotDir", "screenshotDesktop", "screenshotSave", "screenshotClipboard", "screenshotNotify", "nightTemp", "ccControls", "ccPos", "ccSizes", "ccMigRec", "wallpaperDir", "wallpaperFavs", "wallpaperCmd", "wallpaperVideo", "wpRestorePath", "uiSounds", "gamingMode", "gamingAuto", "ccMigGame", "lockArtBackground",
+        "filesCmd", "clipboardCmd", "appUsage", "clipHistory", "clipAutoPaste", "emojiRecent", "screenshotDir", "screenshotDesktop", "screenshotSave", "screenshotClipboard", "screenshotNotify", "nightTemp", "ccControls", "ccPos", "ccSizes", "ccMigRec", "ccMigProj", "wallpaperDir", "wallpaperFavs", "wallpaperCmd", "wallpaperVideo", "wpRestorePath", "uiSounds", "gamingMode", "gamingAuto", "ccMigGame", "lockArtBackground",
         "lockClockStyle", "switcherStyle", "lockClockFont", "lockClockWeight", "lockClockMaterial", "lockClockIntensity", "lockClockTint", "lockClockDate", "autoContrast", "wallpaperAppearance", "wpPairLight", "wpPairDark",
         "notifDnd", "dnd", "nightOn", "keepAwake",
         "kbRepeatRate", "kbRepeatDelay", "mouseSens", "mouseNatural", "tpNatural", "tpTap", "tpDwt", "tpScroll"]
@@ -452,13 +453,14 @@ Scope {
         { id: "focus",      label: I18n.tr("Focus"),         glyph: "moon",       w: 2, h: 1, sizes: ccBtnSizes },
         { id: "nightshift", label: I18n.tr("Night Shift"),   glyph: "nightshift", w: 1, h: 1, sizes: ccBtnSizes },
         { id: "keepawake",  label: I18n.tr("Keep Awake"),    glyph: "coffee",     w: 1, h: 1, sizes: ccBtnSizes },
+        { id: "projection", label: I18n.tr("Projection"),    glyph: "monitor",    w: 2, h: 1, sizes: ccBtnSizes },
         { id: "gaming",     label: I18n.tr("Game Mode"),     glyph: "gamepad",    w: 2, h: 1, sizes: ccBtnSizes },
         { id: "record",     label: I18n.tr("Screen Recording"), glyph: "record",  w: 2, h: 1, sizes: ccBtnSizes },
         { id: "nowplaying", label: I18n.tr("Now Playing"),   glyph: "note",       w: 2, h: 2, sizes: [[2, 2], [4, 1], [4, 2]] },
         { id: "display",    label: I18n.tr("Display"),       glyph: "sun",        w: 4, h: 1, sizes: [[4, 1]] },
         { id: "sound",      label: I18n.tr("Sound"),         glyph: "speaker",    w: 4, h: 1, sizes: [[4, 1]] }
     ]
-    readonly property var ccDefault: ["wifi", "nowplaying", "bluetooth", "airplane", "focus", "record", "nightshift", "keepawake", "display", "sound"]
+    readonly property var ccDefault: ["wifi", "nowplaying", "bluetooth", "airplane", "focus", "record", "nightshift", "keepawake", "projection", "display", "sound"]
     // the control's definition with the size picked for it (the default when none is saved, or when the saved one isn't allowed any more)
     function ccDef(id) {
         for (var i = 0; i < ccCatalog.length; i++) {
@@ -4229,11 +4231,15 @@ Scope {
                 var cl = root.ccControls.slice();
                 if (cl.indexOf("record") < 0) { var fi = cl.indexOf("focus"); cl.splice(fi >= 0 ? fi + 1 : cl.length, 0, "record"); root.ccControls = cl; }
             }
+            if (!root.ccMigProj) {
+                root.ccMigProj = true;
+                if (root.ccControls.indexOf("projection") < 0) root.ccControls = root.ccControls.concat("projection");
+            }
             root.settingsReady = true;
             inputApplyT.restart();
             if (root.barStyle === "liquid") root.startGlass();
         }
-        onLoadFailed: { root.ccMigRec = true; root.settingsReady = true; if (root.barStyle === "liquid") root.startGlass(); }
+        onLoadFailed: { root.ccMigRec = true; root.ccMigProj = true; root.settingsReady = true; if (root.barStyle === "liquid") root.startGlass(); }
     }
 
     // ═════════════ LIQUID GLASS BACKEND (same pipeline as macdock) ═════════════
@@ -5007,7 +5013,8 @@ Scope {
         stdout: StdioCollector { onStreamFinished: { try { root.pjRead(JSON.parse(text)); } catch (e) { console.log("[projection]", e); } } }
     }
     // while the menu is open a projector that is plugged in shows up by itself
-    Timer { interval: 1000; repeat: true; running: root.pjOpen; onTriggered: pjProc.running = true }
+    Timer { interval: 1000; repeat: true; running: root.pjOpen; onTriggered: root.pjRefresh() }
+    function pjRefresh() { pjProc.running = true; }
     function pjRead(mons) {
         var main = mons.find(m => /^(eDP|LVDS|DSI)/.test(m.name)) || mons[0];
         if (!main) return;
@@ -5020,7 +5027,7 @@ Scope {
         if (fresh) pjIndex = pjChoices.findIndex(c => c.mode === pjMode);
     }
     function pjNext(dir) {
-        if (!pjOpen) { pjMode = ""; pjOpen = true; pjProc.running = true; return; }
+        if (!pjOpen) { pjMode = ""; pjOpen = true; pjRefresh(); return; }
         if (pjOthers.length > 0) pjIndex = (pjIndex + dir + pjChoices.length) % pjChoices.length;
     }
     function pjCommit() {
@@ -8177,6 +8184,7 @@ Scope {
                         case "focus": return cFocus;
                         case "nightshift": return cNight;
                         case "keepawake": return cAwake;
+                        case "projection": return cProject;
                         case "darkmode": return cDark;
                         case "nowplaying": return cNowPlaying;
                         case "display": return cDisplay;
@@ -8280,6 +8288,20 @@ Scope {
                             title: I18n.tr("Keep Awake")
                             subtitle: root.keepAwake ? I18n.tr("On") : I18n.tr("Off")
                             onClicked: root.keepAwake = !root.keepAwake
+                        }
+                    }
+                    Component {
+                        id: cProject
+                        CCButton {
+                            t: ccPal; gx: ccg
+                            readonly property var now: root.pjOthers.length > 0 ? root.pjChoices.find(c => c.mode === root.pjMode) : null
+                            on: !!now && now.mode !== "internal"
+                            kind: "monitor"
+                            onTint: String(root.accent)
+                            title: I18n.tr("Projection")
+                            subtitle: now ? now.label : I18n.tr("Not Connected")
+                            onClicked: { ui.pop = ""; root.pjNext(1); }
+                            Timer { interval: 2000; repeat: true; triggeredOnStart: true; running: ui.pop === "cc"; onTriggered: root.pjRefresh() }
                         }
                     }
                     Component {
