@@ -31,7 +31,7 @@
 
 A macOS Tahoe–style **menu bar + Dock** for Hyprland, built on [Quickshell](https://quickshell.org), with a real-time
 "Liquid Glass" refraction shader, window previews, Spotlight, clipboard/emoji picker, notifications, Control Center,
-screenshots, screen recording, desktop widgets (weather, calendar, clock, music player), a wallpaper picker, an
+screenshots, screen recording, desktop widgets (weather, calendar, clock, music player, batteries, shortcuts), a wallpaper picker, an
 Super+Tab switcher and a full lock screen, all in one Quickshell process.
 
 The repository also ships **MacLock**, a matching Liquid Glass lock screen. It is a separate Quickshell config on
@@ -378,7 +378,7 @@ original colours. It needs no shader build and no extra packages.
 
 ## Desktop widgets
 
-Settings → General → Desktop Widgets. Weather, Calendar, Clock, Player and **Image** widgets, each in Small, Medium
+Settings → General → Desktop Widgets. Weather, Calendar, Clock, Player, Batteries, Shortcuts and **Image** widgets, each in Small, Medium
 and Large. **Widget size** scales every widget and the grid together (60 % to 150 %); widgets snap back onto the
 grid when you let go of the slider.
 
@@ -396,6 +396,12 @@ iCloud needs the server `https://caldav.icloud.com` and an app-specific password
 sees the password. All this needs `evolution-data-server` and PyGObject (`python-gobject`, on Fedora
 `python3-gobject`, on Debian / Ubuntu `python3-gi` and `gir1.2-ecal-2.0`);
 without them the widget is the plain month.
+
+Batteries shows this computer and every device that reports a battery to UPower (mouse, headphones, keyboard).
+
+Shortcuts opens apps. A click goes to the app's window when there is one and starts it otherwise; a middle click always
+opens a new window. The apps are desktop entry ids in `~/.config/macwidgets/shortcuts.json`, for example
+`["com.spotify.Client", "kitty"]`. Small shows 4, Medium 8 and Large 16.
 
 ## Wallpaper
 

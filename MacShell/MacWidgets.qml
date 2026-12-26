@@ -57,7 +57,7 @@ Scope {
     property int rev: 0                    // bumped on every change to the list, so Settings bindings can re-evaluate count()
 
     readonly property var styleNames: ({ liquid: "Liquid Glass", normal: "Normal", light: "Light", dark: "Dark" })
-    readonly property var typeNames: ({ weather: "Weather", calendar: "Calendar", clock: "Clock", player: "Player", image: "Image" })
+    readonly property var typeNames: ({ weather: "Weather", calendar: "Calendar", clock: "Clock", player: "Player", image: "Image", batteries: "Batteries", shortcuts: "Shortcuts" })
     readonly property var sizeNames: ({ small: "Small", medium: "Medium", large: "Large" })
     function dims(size) {
         var b = size === "large" ? [375, 385] : (size === "medium" ? [395, 185] : [185, 185]);
@@ -328,7 +328,7 @@ Scope {
             wmodel.clear();
             for (var i = 0; i < o.widgets.length; i++) {
                 var w = o.widgets[i];
-                if (!w || (w.type !== "weather" && w.type !== "calendar" && w.type !== "clock" && w.type !== "player" && w.type !== "image")) continue;
+                if (!w || typeNames[w.type] === undefined) continue;
                 wmodel.append({ wid: String(w.id || ("w" + i)), wtype: w.type,
                                 wstyle: w.type === "image" ? "normal" : (w.type === "clock" || w.type === "player")
                                     ? ((w.style === "light" || w.style === "dark") ? w.style : "liquid")
@@ -379,6 +379,23 @@ Scope {
         return out;
     }
     function pr(i, k) { var r = playerRects[i]; return r ? r[k] : 0; }
+    // the same for the Shortcuts widgets
+    readonly property var shortcutRects: {
+        var r = rev, out = [];
+        for (var i = 0; i < wmodel.count; i++) {
+            var m = wmodel.get(i);
+            if (m.wtype !== "shortcuts") continue;
+            var d = dims(m.wsize);
+            out.push([m.wx, m.wy, d[0], d[1]]);
+        }
+        return out;
+    }
+    function sr(i, k) { var r = shortcutRects[i]; return r ? r[k] : 0; }
+
+    // Batteries and Shortcuts: their data and contents
+    readonly property alias extras: extraWidgets
+    ExtraWidgets { id: extraWidgets; host: root }
+
     // the same for the Calendar widgets, once there are calendars to show
     readonly property var calendarRects: {
         var r = rev, out = [];
@@ -756,11 +773,12 @@ Scope {
             WlrLayershell.layer: WlrLayer.Bottom
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
-            // click-through unless editing; only the Player and Calendar widgets (up to 4 each) take clicks
+            // click-through unless editing; only the Player, Calendar and Shortcuts widgets (up to 4 each) take clicks
             mask: Region {
                 item: root.editing ? ui : null
                 regions: [ Region { item: hit0 }, Region { item: hit1 }, Region { item: hit2 }, Region { item: hit3 },
-                           Region { item: cal0 }, Region { item: cal1 }, Region { item: cal2 }, Region { item: cal3 } ]
+                           Region { item: cal0 }, Region { item: cal1 }, Region { item: cal2 }, Region { item: cal3 },
+                           Region { item: sc0 }, Region { item: sc1 }, Region { item: sc2 }, Region { item: sc3 } ]
             }
 
             Item {
@@ -775,6 +793,10 @@ Scope {
                 Item { id: cal1; x: root.cr(1, 0); y: root.cr(1, 1); width: root.cr(1, 2); height: root.cr(1, 3) }
                 Item { id: cal2; x: root.cr(2, 0); y: root.cr(2, 1); width: root.cr(2, 2); height: root.cr(2, 3) }
                 Item { id: cal3; x: root.cr(3, 0); y: root.cr(3, 1); width: root.cr(3, 2); height: root.cr(3, 3) }
+                Item { id: sc0; x: root.sr(0, 0); y: root.sr(0, 1); width: root.sr(0, 2); height: root.sr(0, 3) }
+                Item { id: sc1; x: root.sr(1, 0); y: root.sr(1, 1); width: root.sr(1, 2); height: root.sr(1, 3) }
+                Item { id: sc2; x: root.sr(2, 0); y: root.sr(2, 1); width: root.sr(2, 2); height: root.sr(2, 3) }
+                Item { id: sc3; x: root.sr(3, 0); y: root.sr(3, 1); width: root.sr(3, 2); height: root.sr(3, 3) }
 
                 Rectangle {   // slight dim while editing
                     anchors.fill: parent
