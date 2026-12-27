@@ -4591,6 +4591,19 @@ Scope {
         }
         return out;
     }
+    // The running apps that have such a window, by name: the list behind "Move to Here" in the desktop's menu
+    function appsElsewhere() {
+        var out = [], seen = {}, tls = ToplevelManager.toplevels.values;
+        for (var i = 0; i < tls.length; i++) {
+            var id = appOf(tls[i]), k = id ? keyOf(id) : "";
+            if (!id || isShellApp(id) || seen[k]) continue;
+            seen[k] = true;
+            if (windowsElsewhere(windowsFor(k)).length === 0) continue;
+            var e = lookup(id);
+            out.push({ key: k, name: e ? e.name : id, icon: e ? e.icon : id.toLowerCase() });
+        }
+        return out.sort(function (a, b) { return a.name.localeCompare(b.name); });
+    }
     // Bring windows to the workspace in front and focus the last one. The cursor stays where it is (see cursor.no_warps in Hyprland).
     function moveHere(wins) {
         var addrs = windowsElsewhere(wins);

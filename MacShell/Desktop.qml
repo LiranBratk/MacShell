@@ -940,8 +940,9 @@ Scope {
                     function buildModel(it) {
                         var a = dctx.app, hasDir = a.selectedItems().some(function (x) { return x.isDir; });
                         if (it && it.widget) return [{ t: "Widget Settings\u2026", k: "widgets" }];
-                        if (!it) return [{ t: "New Folder", k: "newfolder" }, { t: "Add Folder to Desktop\u2026", k: "link" },
-                                         { t: "sep" }, { t: "Desktop Settings\u2026", k: "settings" }, { t: "Change Wallpaper\u2026", k: "wallpaper" }];
+                        if (!it) return (a.dock && a.dock.appsElsewhere().length > 0 ? [{ t: "Move to Here", k: "apps", more: true }, { t: "sep" }] : [])
+                                 .concat([{ t: "New Folder", k: "newfolder" }, { t: "Add Folder to Desktop\u2026", k: "link" },
+                                         { t: "sep" }, { t: "Desktop Settings\u2026", k: "settings" }, { t: "Change Wallpaper\u2026", k: "wallpaper" }]);
                         var m = [{ t: "Open", k: "open" }];
                         if (a.selectionCount <= 1) { m.push({ t: "Quick Preview", k: "ql" }); m.push({ t: "Rename\u2026", k: "rename" }); }
                         if (hasDir) { m.push({ t: "sep" }); m.push({ t: "colors" }); m.push({ t: "Folder Icon\u2026", k: "glyph" }); m.push({ t: "Folder Emoji\u2026", k: "emoji" }); }
@@ -951,6 +952,16 @@ Scope {
                         m.push({ t: "sep" }); m.push({ t: "New Folder", k: "newfolder" });
                         return m;
                     }
+                    // "Move to Here": the same menu now lists the apps with windows on other workspaces; the first row goes back
+                    function appsModel() {
+                        return [{ t: "Move to Here", k: "back", back: true }, { t: "sep" }].concat(dctx.app.dock.appsElsewhere().map(function (x) {
+                            return { t: x.name, k: "app:" + x.key, icon: dctx.app.dock.iconSrc(x.icon), raw: true };
+                        }));
+                    }
+                    function swapRows(rows) {
+                        menuModel = rows;
+                        Qt.callLater(function () { if (dctx.open) dctx.positionAt(); });
+                    }
                     function show(it, mx, my) {
                         menuModel = buildModel(it);
                         placed = false;
@@ -959,6 +970,8 @@ Scope {
                         Qt.callLater(function () { if (dctx.open) { dctx.positionAt(); dctx.placed = true; } });
                     }
                     function run(k) {
+                        if (k === "apps") { swapRows(appsModel()); return; }
+                        if (k === "back") { swapRows(buildModel(dctx.item)); return; }
                         var a = dctx.app, it = dctx.item, sel = a.selectedItems();
                         dctx.item = undefined;
                         if (k === "open" && it) { for (var i = 0; i < sel.length; i++) a.openItem(sel[i]); }
@@ -978,6 +991,7 @@ Scope {
                             w.flyToTrash(sel, 0, 0, dctx.clickX, dctx.clickY);      // the same fly-into-the-Trash as a drag and drop
                             a.trashMany(sel.map(function (s) { return s.path; }));
                         }
+                        else if (k.indexOf("app:") === 0) a.dock.moveHere(a.dock.windowsFor(k.substring(4)));
                         else if (k === "newfolder") a.newFolder();
                         else if (k === "wallpaper" && a.dock) a.dock.openPrefs("wallpaper");
                     }
@@ -1033,10 +1047,27 @@ Scope {
                                         }
                                     }
                                 }
+                                Image {
+                                    visible: !!mrow.modelData.icon
+                                    x: 11 * dctx.k; anchors.verticalCenter: parent.verticalCenter
+                                    width: Math.round(16 * dctx.k); height: width
+                                    source: mrow.modelData.icon || ""
+                                    sourceSize: Qt.size(width * 2, height * 2)
+                                    fillMode: Image.PreserveAspectFit
+                                }
+                                Text {   // there is a list behind this row
+                                    visible: !!mrow.modelData.more
+                                    anchors.right: parent.right; anchors.rightMargin: 11 * dctx.k; anchors.verticalCenter: parent.verticalCenter
+                                    text: "\u203A"
+                                    color: mMa.containsMouse ? "white" : (dctx.dark ? Qt.rgba(1, 1, 1, 0.55) : Qt.rgba(0, 0, 0, 0.5))
+                                    font.family: dctx.app.fam; font.pixelSize: Math.max(10, Math.round(15 * dctx.k))
+                                }
                                 Text {
                                     visible: !mrow.sep && !mrow.colors
-                                    x: 11 * dctx.k; anchors.verticalCenter: parent.verticalCenter
-                                    text: I18n.tr(mrow.modelData.t)
+                                    x: (mrow.modelData.icon ? 34 : 11) * dctx.k; anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - x - (mrow.modelData.more ? 26 : 11) * dctx.k
+                                    elide: Text.ElideRight
+                                    text: (mrow.modelData.back ? "\u2039  " : "") + (mrow.modelData.raw ? mrow.modelData.t : I18n.tr(mrow.modelData.t))
                                     color: mMa.containsMouse ? "white"
                                            : (mrow.modelData.danger ? "#FF453A" : (dctx.dark ? Qt.rgba(1, 1, 1, 0.92) : Qt.rgba(0, 0, 0, 0.86)))
                                     font.family: dctx.app.fam; font.pixelSize: Math.max(9, Math.round(13 * dctx.k))
