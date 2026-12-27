@@ -2,7 +2,8 @@
 //
 // Everything in the XDG Desktop directory appears here. Click to select (Ctrl / Shift-click adds, drag on empty desktop for a
 // selection rectangle), drag to move one or many icons (positions live in ~/.config/macshell/desktop.json), double-click to open,
-// drop one icon onto another to make a folder, drop onto a folder to move into it, right-click for the menu.
+// drop one icon onto another to make a folder, drop onto a folder to move into it, right-click for the menu,
+// Delete or Backspace moves the selected icons to the Trash.
 // Any folder can be linked onto the desktop (right-click → Add Folder to Desktop…), and folders can be given a colour.
 //
 // All pointer handling is in ONE MouseArea per screen that hit-tests the icon grid; DesktopIcon.qml only draws.
@@ -550,7 +551,9 @@ Scope {
             color: "transparent"
             WlrLayershell.namespace: "macdesktop"
             WlrLayershell.layer: WlrLayer.Bottom
-            WlrLayershell.keyboardFocus: ((renameSheet.open || linkSheet.open || emojiSheet.open) && !root.picking) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+            WlrLayershell.keyboardFocus: ((renameSheet.open || linkSheet.open || emojiSheet.open) && !root.picking) ? WlrKeyboardFocus.Exclusive
+                                       : w.keys === "" || root.selectionCount === 0 ? WlrKeyboardFocus.None
+                                       : w.keys === "ask" ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
 
             // The whole screen takes the pointer (empty desktop: selection rectangle, right-click menu) EXCEPT
             //   * a Player widget's buttons, which live in the widgets window and still have to be clickable, and
@@ -588,6 +591,10 @@ Scope {
             }
 
             // ── interaction state of this screen ──
+            // The desktop takes the keyboard from a click on an icon until another window gets it: an icon that is still selected
+            // must not go to the Trash because Delete was meant for a text.
+            // "ask": Hyprland hands the keyboard over at once only to an Exclusive window, otherwise after the next pointer movement.
+            property string keys: ""             // "" | "ask" | "have"
             property bool dragActive: false      // icons are being dragged
             property real dragDX: 0
             property real dragDY: 0
@@ -744,6 +751,19 @@ Scope {
                     property bool moved: false
                     property bool ignoring: false         // the press landed on a widget: the desktop does nothing (no menu, no selection)
 
+                    // Delete or Backspace moves the selected icons to the Trash
+                    focus: true
+                    Window.onActiveChanged: w.keys = Window.active ? "have" : ""
+                    Keys.onPressed: event => {
+                        if (event.key !== Qt.Key_Delete && event.key !== Qt.Key_Backspace) return;
+                        var sel = root.selectedItems();
+                        if (sel.length === 0 || w.sheetOpen || dctx.open || w.dragActive) return;
+                        event.accepted = true;
+                        w.flyToTrash(sel, 0, 0, width / 2, height);
+                        root.trashMany(sel.map(function (it) { return it.path; }));
+                        root.clearSelection();
+                    }
+
                     onPressed: mouse => {
                         ignoring = root.pointOverWidget(mouse.x, mouse.y, w.modelData.name);
                         if (ignoring) {
@@ -752,6 +772,8 @@ Scope {
                             return;
                         }
                         px = mouse.x; py = mouse.y; moved = false; collapseTo = "";
+                        if (!Window.active) w.keys = "ask";
+                        forceActiveFocus();                   // a name field may have had the keys
                         addMode = (mouse.modifiers & (Qt.ControlModifier | Qt.ShiftModifier)) !== 0;
                         pressedItem = w.iconAt(mouse.x, mouse.y);
                         if (mouse.button === Qt.RightButton) {
@@ -793,6 +815,7 @@ Scope {
                     }
                     onReleased: mouse => {
                         if (ignoring) return;
+                        if (root.selectionCount === 0) w.keys = "";
                         if (w.dragActive) w.finishDrag(mouse.x, mouse.y);
                         else if (!moved && collapseTo !== "") root.selectOnly(collapseTo);
                         w.marqueeActive = false;
