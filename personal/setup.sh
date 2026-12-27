@@ -21,3 +21,9 @@ bash personal/terminal-apps.sh
 # from now on install.sh and macshell-update refuse to replace this build with the stock one
 mkdir -p "$state"
 pwd > "$state/local-clone"
+# a key press or mouse move over Bluetooth wakes the computer (HDMI can't); asks for the password
+if sudo install -m 644 personal/90-bluetooth-wake.rules /etc/udev/rules.d/ && sudo udevadm control --reload; then
+    sudo udevadm trigger --action=change --subsystem-match=usb
+else
+    echo "The Bluetooth wake rule was not installed. Later: sudo install -m 644 personal/90-bluetooth-wake.rules /etc/udev/rules.d/" >&2
+fi
