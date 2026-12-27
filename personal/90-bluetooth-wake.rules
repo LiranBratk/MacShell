@@ -1,0 +1,2 @@
+# A Bluetooth keyboard or mouse can wake the computer, also with the lid closed. Any USB Bluetooth adapter (class e0/01/01).
+ACTION=="add|change", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{bDeviceClass}=="e0", ATTR{bDeviceSubClass}=="01", ATTR{bDeviceProtocol}=="01", ATTR{power/wakeup}="enabled"

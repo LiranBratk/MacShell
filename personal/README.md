@@ -22,6 +22,9 @@ git clone -b local https://github.com/LiranBratk/MacShell ~/dev/MacShell
 bash ~/dev/MacShell/personal/setup.sh
 ```
 
+It asks for the password once more at the end: a Bluetooth keyboard or mouse may then wake the computer
+(`90-bluetooth-wake.rules`).
+
 Set by hand afterwards, because this repository is public or the files are large:
 
 - wallpapers: copy them to `~/Pictures/Wallpapers`
