@@ -203,6 +203,21 @@ ShellRoot {
         }
     }
 
+    // When the screen the keyboard was on goes away, Hyprland can leave the keyboard on none: typing is lost until the mouse moves.
+    // So move the pointer to where it already is, a few times because the new lock surface needs a moment.
+    Connections { target: Quickshell; function onScreensChanged() { if (root.lockRequested && !root.preview) { refocus.left = 4; refocus.restart(); } } }
+    Timer {
+        id: refocus
+        property int left: 0
+        interval: 400; repeat: true
+        onTriggered: {
+            if (--left <= 0) stop();
+            // Hyprland with a Lua config takes the first form, an older hyprland.conf session the second
+            Quickshell.execDetached(["sh", "-c", "p=$(hyprctl cursorpos) || exit; x=${p%%,*}; y=${p##* }; "
+                + "[ \"$(hyprctl dispatch \"hl.dsp.cursor.move({ x = $x, y = $y })\" 2>/dev/null)\" = ok ] || hyprctl dispatch movecursor \"$x\" \"$y\" >/dev/null"]);
+        }
+    }
+
     // ═════════════ the real lock ═════════════
     WlSessionLock {
         id: lock

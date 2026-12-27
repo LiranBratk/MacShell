@@ -1520,7 +1520,7 @@ Item {
 
             // password dots: one entry per character, so only the dot you just typed animates in (and only the one you
             // deleted animates out) — the row slides over smoothly as it grows / shrinks; the rest never move or blink
-            ListModel { id: dotModel }
+            ListModel { id: dotModel; Component.onCompleted: pwBox.syncDots() }     // a screen plugged in while typing shows what is there
             function syncDots() {
                 var want = ls.st.pass.length, alive = 0, i;
                 for (i = 0; i < dotModel.count; i++) if (!dotModel.get(i).dying) alive++;
