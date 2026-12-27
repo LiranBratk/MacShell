@@ -1,5 +1,6 @@
-// What one monitor shows while locked. The primary monitor gets the full macOS layout (clock, Now Playing,
-// avatar + password); the others show the wallpaper and the clock only, but still forward typing.
+// What one monitor shows while locked: the full macOS layout (clock, Now Playing, notifications, avatar + password). MacLock shows it
+// on every monitor, so it is also there on one that is plugged in later. The login screen (MacGreeter) sets isPrimary to false on
+// all but one: those show the wallpaper and the clock only, but still forward typing.
 import QtQuick
 import QtQuick.Effects
 import QtMultimedia

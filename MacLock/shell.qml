@@ -38,19 +38,6 @@ ShellRoot {
         function lock(): void { root.requestLock(); }
     }
 
-    // the monitor that was focused when the lock started gets the full layout
-    property string primary: ""
-    function pickPrimary() {
-        if (primary === "" && Hyprland.focusedMonitor) primary = Hyprland.focusedMonitor.name;
-    }
-    Component.onCompleted: pickPrimary()
-    // Hyprland's state arrives a moment after startup; only fall back to the first screen if it never does
-    Timer {
-        interval: 400; running: true
-        onTriggered: if (root.primary === "" && Quickshell.screens.length > 0) root.primary = Quickshell.screens[0].name
-    }
-    Connections { target: Hyprland; function onFocusedMonitorChanged() { root.pickPrimary(); } }
-
     QtObject {
         id: lockState
         property var now: new Date()
@@ -245,13 +232,11 @@ ShellRoot {
         }
 
         WlSessionLockSurface {
-            id: surf
             // transparent + Hyprland's session_lock_xray: the lock fades in over the desktop and fades out to it
             color: "transparent"
             LockScreen {
                 anchors.fill: parent
                 st: lockState
-                isPrimary: root.primary === "" || surf.screen === null || surf.screen.name === root.primary
             }
         }
     }
@@ -268,11 +253,10 @@ ShellRoot {
             color: "transparent"
             WlrLayershell.layer: WlrLayer.Overlay
             WlrLayershell.namespace: "maclock-preview"
-            WlrLayershell.keyboardFocus: Quickshell.env("MACLOCK_PREVIEW_KB") === "1" && modelData.name === root.primary ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+            WlrLayershell.keyboardFocus: Quickshell.env("MACLOCK_PREVIEW_KB") === "1" && Hyprland.focusedMonitor && modelData.name === Hyprland.focusedMonitor.name ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
             LockScreen {
                 anchors.fill: parent
                 st: lockState
-                isPrimary: root.primary === "" || pw.modelData.name === root.primary
             }
         }
     }
