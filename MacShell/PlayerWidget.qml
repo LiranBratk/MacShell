@@ -10,7 +10,7 @@
 // The light and dark cards take their colour from the artwork (a pale / deep version of it). The liquid card never does.
 //
 // This file only draws. MacWidgets.qml owns the MPRIS player and feeds the data properties; the buttons emit
-// togglePlaying() / nextTrack() / previousTrack().
+// togglePlaying() / nextTrack() / previousTrack(), a click anywhere else openApp().
 import QtQuick
 import QtQuick.Effects
 import "I18n.js" as I18n
@@ -60,6 +60,7 @@ Item {
     signal previousTrack()
     signal toggleShuffle()
     signal cycleLoop()
+    signal openApp()
 
     // ── liquid glass inputs (the Appearance sliders), same as the other widgets ──
     property bool glassReady: false
@@ -391,6 +392,14 @@ Item {
     Item {
         id: content
         anchors.fill: parent
+
+        // a click beside the buttons goes to the app that plays
+        MouseArea {
+            anchors.fill: parent
+            enabled: w.hasPlayer && !w.preview && !w.editing
+            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+            onClicked: w.openApp()
+        }
 
         // ── artwork ──
         PlayerArt {
