@@ -1,0 +1,11 @@
+[Unit]
+Description=Restart Bluetooth when a mouse or keyboard connects but is rejected
+After=bluetooth.service
+
+[Service]
+ExecStart=/usr/local/bin/bt-hid-watch
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

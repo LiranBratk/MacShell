@@ -1,0 +1,36 @@
+#!/bin/bash
+# Restart Bluetooth when the kernel rejects a Bluetooth mouse/keyboard.
+# After sleep, bluetoothd can keep a cut-off copy of a device's HID descriptor:
+# the device says "connected" but gets no input device until bluetoothd restarts.
+# 0005 is the kernel's bus number for Bluetooth, so USB devices are ignored.
+
+max=3        # at most this many restarts...
+window=600   # ...in this many seconds, so a truly broken device can't cause a loop
+settle=3     # ignore further errors this soon after a restart
+
+# Overridable for testing only.
+source_cmd=${BT_WATCH_SOURCE:-journalctl -k -f -n 0 -o cat}
+restart_cmd=${BT_WATCH_RESTART:-systemctl restart bluetooth.service}
+
+pattern='^hid-[a-z-]+ 0005:[0-9A-F:.]+: probe with driver .* failed with error'
+times=()
+
+while IFS= read -r line; do
+    [[ $line =~ $pattern ]] || continue
+    now=$SECONDS
+    recent=()
+    for t in "${times[@]}"; do (( now - t < window )) && recent+=("$t"); done
+    times=("${recent[@]}")
+    n=${#times[@]}
+    (( n > 0 && now - times[n-1] < settle )) && continue
+    if (( n >= max )); then
+        echo "Still failing after $max restarts, leaving Bluetooth alone for now: $line"
+        continue
+    fi
+    echo "Restarting Bluetooth: $line"
+    $restart_cmd || echo "Restart failed"
+    times+=("$SECONDS")
+done < <($source_cmd)
+
+# The log stream ended: exit with an error so systemd starts the watcher again.
+exit 1

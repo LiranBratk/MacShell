@@ -22,8 +22,8 @@ git clone -b local https://github.com/LiranBratk/MacShell ~/dev/MacShell
 bash ~/dev/MacShell/personal/setup.sh
 ```
 
-It asks for the password once more at the end: a Bluetooth keyboard or mouse may then wake the computer
-(`90-bluetooth-wake.rules`).
+It asks for the password once more at the end, for `personal/bluetooth/install.sh`: a Bluetooth keyboard or mouse may wake the
+computer, and Bluetooth restarts by itself when one of them connects after sleep but does nothing.
 
 Set by hand afterwards, because this repository is public or the files are large:
 
