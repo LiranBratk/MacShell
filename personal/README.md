@@ -15,7 +15,7 @@ The closed pull requests in this fork show which changes fit the original projec
 ## Set up a new computer
 
 Needs Hyprland 0.55 or newer, git, python3 and numpy (it makes the sounds; the installer does not add it):
-`sudo dnf install git python3-numpy`
+`sudo dnf install git python3-numpy`. USB drives that mount by themselves (`personal/usb-automount`) also need `gvfs python3-gobject`.
 
 ```bash
 git clone -b local https://github.com/LiranBratk/MacShell ~/dev/MacShell

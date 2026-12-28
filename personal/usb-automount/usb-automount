@@ -1,0 +1,27 @@
+#!/usr/bin/python3
+"""Mount USB drives when they are plugged in, like GNOME does (Hyprland has nothing that does it)."""
+import gi
+
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio, GLib
+
+
+def mounted(volume, result):
+    try:
+        volume.mount_finish(result)
+        print(f"mounted {volume.get_name()} at {volume.get_mount().get_root().get_path()}", flush=True)
+    except GLib.Error as e:
+        print(f"could not mount {volume.get_name()}: {e.message}", flush=True)
+
+
+def mount(volume):
+    # should_automount is false for the internal disks (Windows, SHARED)
+    if volume.should_automount() and volume.can_mount() and not volume.get_mount():
+        volume.mount(Gio.MountMountFlags.NONE, None, None, mounted)
+
+
+monitor = Gio.VolumeMonitor.get()
+monitor.connect("volume-added", lambda _, volume: mount(volume))
+for volume in monitor.get_volumes():
+    mount(volume)
+GLib.MainLoop().run()
