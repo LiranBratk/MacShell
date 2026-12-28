@@ -21,5 +21,7 @@ bash personal/terminal-apps.sh
 # from now on install.sh and macshell-update refuse to replace this build with the stock one
 mkdir -p "$state"
 pwd > "$state/local-clone"
+# USB drives mount when they are plugged in
+bash personal/usb-automount/install.sh || echo "USB drives will not mount by themselves. Later: bash personal/usb-automount/install.sh" >&2
 # last, because it asks for the password
 bash personal/bluetooth/install.sh || echo "The Bluetooth fixes were not installed. Later: bash personal/bluetooth/install.sh" >&2
