@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # USB drives mount by themselves when they are plugged in, so they show up in the file manager. Hyprland has nothing that does it.
+# After an eject it says when everything was written and the drive is safe to unplug.
 # Only for this user, no password. Needs gvfs and python3-gobject.
 set -euo pipefail
 

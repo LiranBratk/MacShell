@@ -1,9 +1,29 @@
 #!/usr/bin/python3
-"""Mount USB drives when they are plugged in, like GNOME does (Hyprland has nothing that does it)."""
+"""Mount USB drives when they are plugged in, like GNOME does (Hyprland has nothing that does it), and say when a drive is
+safe to unplug.
+
+After an eject the drive leaves the file manager at once, but Linux may still be writing the last copied files to it. Unplugging
+then gives files with the right name and size and broken contents.
+"""
+import os
+import re
+import subprocess
+import threading
+import time
+from pathlib import Path
+
 import gi
 
 gi.require_version("Gio", "2.0")
 from gi.repository import Gio, GLib
+
+LOST_WRITE = r"dev {disk}\d*, .*(lost async page write|\(WRITE\))"
+disks = {}  # folder of a mounted USB drive -> its disk ("sda")
+
+
+def notify(title, text, *options):
+    print(f"{title}: {text}", flush=True)
+    subprocess.run(["notify-send", "-a", "USB", "-i", "drive-removable-media-usb", *options, title, text], check=False)
 
 
 def mounted(volume, result):
@@ -20,8 +40,64 @@ def mount(volume):
         volume.mount(Gio.MountMountFlags.NONE, None, None, mounted)
 
 
+def remember(mount):
+    # now, because a mount that was removed no longer knows its drive
+    drive = mount.get_drive()
+    device = drive.get_identifier("unix-device") if drive and drive.is_removable() else None
+    if device:
+        disks[mount.get_root().get_uri()] = os.path.basename(device)
+
+
+def removed(mount):
+    disk = disks.pop(mount.get_root().get_uri(), None)
+    if disk and disk not in disks.values():
+        threading.Thread(target=report, args=(disk, mount.get_name(), time.time()), daemon=True).start()
+
+
+def write_state(disk):
+    """Sectors written so far and requests in progress, or None when the disk is gone."""
+    try:
+        fields = Path(f"/sys/block/{disk}/stat").read_text().split()
+        return int(fields[6]), int(fields[8])
+    except (OSError, IndexError):
+        return None
+
+
+def wait_for_writes(disk):
+    os.sync()
+    # ntfs-3g writes a little more while it closes: wait for a second without any write
+    before = write_state(disk)
+    while before:
+        time.sleep(1)
+        now = write_state(disk)
+        if now == before and now[1] == 0:
+            return
+        before = now
+
+
+def lost_writes(disk, since):
+    log = subprocess.run(["journalctl", "-k", "-q", "-o", "cat", "--no-pager", f"--since=@{int(since)}"],
+                         capture_output=True, text=True, check=False).stdout
+    return re.search(LOST_WRITE.format(disk=disk), log) is not None
+
+
+def report(disk, name, since):
+    writing = threading.Timer(1.5, notify, ("Don't unplug yet", f"Still writing to {name}", "-t", "10000"))
+    writing.start()
+    wait_for_writes(disk)
+    writing.cancel()
+    if lost_writes(disk, since):
+        notify("Unplugged too early", f"The last files copied to {name} are probably broken. Copy them again.", "-u", "critical")
+    elif disk not in disks.values():  # not mounted again meanwhile
+        notify("Safe to unplug", f"Everything was written to {name}")
+
+
 monitor = Gio.VolumeMonitor.get()
 monitor.connect("volume-added", lambda _, volume: mount(volume))
+monitor.connect("mount-added", lambda _, mount: remember(mount))
+monitor.connect("mount-removed", lambda _, mount: removed(mount))
+for present in monitor.get_mounts():
+    remember(present)
 for volume in monitor.get_volumes():
     mount(volume)
 GLib.MainLoop().run()
