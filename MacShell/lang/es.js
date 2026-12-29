@@ -269,7 +269,7 @@ var strings = {
     "Play the animated wallpaper inside the Liquid Glass in real time. Off by default: the glass refracts a still frame and uses no video memory.": "Reproduce el fondo animado dentro del Liquid Glass en tiempo real. Desactivado por defecto: el cristal refracta un fotograma fijo y no usa memoria de vídeo.",
     "Live window capture": "Captura de ventanas en vivo",
     "Keep window captures live so popovers, Spotlight and the Dock open on current pixels. Turn off to save GPU.": "Mantén vivas las capturas para que popovers, Spotlight y el Dock abran sobre píxeles actuales. Desactiva para ahorrar GPU.",
-    "Capture open windows for the previews. Turn off and the previews show the app icon instead (Liquid Glass is not affected)": "Captura ventanas abiertas para las vistas previas. Al desactivar muestran el icono de la app (Liquid Glass no se ve afectado)",
+    "Capture open windows for the previews. Turn off and there are no previews, only the app icons (Liquid Glass is not affected)": "Captura ventanas abiertas para las vistas previas. Al desactivar no hay vistas previas, solo los iconos de las apps (Liquid Glass no se ve afectado)",
 
     // Settings: Desktop & Dock
     "Size": "Tamaño",
