@@ -1,8 +1,10 @@
 [
+  "com.spotify.Client",
+  "com.anthropic.Claude",
   "brave-web.whatsapp.com__-WhatsApp",
   "brave-browser",
-  "com.anthropic.Claude",
-  "com.spotify.Client",
+  "com.cascade.files",
+  "io.missioncenter.MissionCenter",
   "org.kde.dolphin",
   "thunar",
   "firefox",
