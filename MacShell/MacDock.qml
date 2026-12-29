@@ -206,7 +206,7 @@ Scope {
     property bool showIndicators: true   // dots under running apps
     property bool bounceOnLaunch: true
     property bool showThumbs: true       // open windows get a live preview cell next to the Trash
-    property bool windowCapture: true    // live window capture for those previews (off: the cells show the app icon, nothing is captured). Liquid Glass is not affected
+    property bool windowCapture: true    // live window capture for those previews (off: no preview cells, nothing is captured). Liquid Glass is not affected
     property int hideDelay: 450          // ms before the dock hides after the pointer leaves
     readonly property var accentChoices: [
         { name: "Blue",     c: "#0a84ff" }, { name: "Purple", c: "#bf5af2" },
@@ -2453,7 +2453,7 @@ Scope {
                     SRow {
                         t: pal
                         title: I18n.tr("Live window capture")
-                        subtitle: I18n.tr("Capture open windows for the previews. Turn off and the previews show the app icon instead (Liquid Glass is not affected)")
+                        subtitle: I18n.tr("Capture open windows for the previews. Turn off and there are no previews, only the app icons (Liquid Glass is not affected)")
                         SSwitch { t: pal; checked: root.windowCapture; onToggled: v => root.windowCapture = v }
                     }
                     SRow {
@@ -4683,14 +4683,13 @@ Scope {
                         entry: e2, running: true, pinned: false });
         }
 
-        // window previews: one cell per open window, in their own section next to the Trash
+        // window previews: one cell per open window, in their own section next to the Trash.
+        // Live capture off: a cell would only be an app icon, and every running app already has its icon in the Dock, so there are none
         var winItems = [], liveWins = [];
-        if (showThumbs) {
+        if (showThumbs && windowCapture) {
             for (var w = 0; w < tls.length; w++) {
                 var tl = tls[w];
                 if (!tl.appId || tl.title === "macshell Settings") continue;
-                // live capture off: a preview cell is only an app icon, so a pinned app (its icon is already in the Dock) gets none; unpinned apps keep theirs
-                if (!windowCapture && seen[keyOf(appOf(tl))]) continue;
                 var e3 = lookup(appOf(tl));
                 var wid = winIdFor(tl);
                 liveWins.push(tl);
