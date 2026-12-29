@@ -242,7 +242,7 @@ hl.config({
         kb_layout  = "us,il",                -- English, Hebrew
         kb_variant = "",
         kb_model   = "",
-        kb_options = "grp:alt_shift_toggle", -- Alt + Shift switches between them
+        kb_options = "macshell:alt_super_toggle", -- Alt + Super switches between them (defined in ~/.config/xkb)
         kb_rules   = "",
 
         follow_mouse = 1,
@@ -330,6 +330,25 @@ hl.bind("XF86AudioPlay",  hl.dsp.exec_cmd("playerctl play-pause"), { locked = tr
 hl.bind("XF86AudioPrev",  hl.dsp.exec_cmd("playerctl previous"),   { locked = true })
 
 require("macshell")
+
+-- Bluetooth Keyboard (04E8:7021): its lock/DELETE key sends Super+L, and with Fn it sends Delete. Swap the two:
+-- alone it deletes, with Fn it locks. The key cannot be told apart from a real Super+L, so typing Super+L on that keyboard
+-- deletes too. Other keyboards still lock with Super+L. Must stay after require("macshell"), which binds Super+L.
+do
+    local lock = "sh ~/.config/quickshell/MacLock/lock-via-ipc.sh"
+    local bt = { "bluetooth-keyboard" }
+    -- It deletes before the cursor, like Backspace. File managers only move files to the Trash with Delete.
+    local fileManagers = { ["cascade-files"] = true, ["org.gnome.Nautilus"] = true, ["nemo"] = true }
+    local function delete()
+        local w = hl.get_active_window()
+        local key = w and fileManagers[w.class] and "Delete" or "BackSpace"
+        hl.dispatch(hl.dsp.send_shortcut({ mods = "", key = key }))
+    end
+    pcall(hl.unbind, "SUPER + L")
+    hl.bind("SUPER + L", hl.dsp.exec_cmd(lock), { device = { inclusive = false, list = bt } })
+    hl.bind("SUPER + L", delete,                { device = { inclusive = true, list = bt }, repeating = true })
+    hl.bind("DELETE",    hl.dsp.exec_cmd(lock), { device = { inclusive = true, list = bt } })
+end
 hl.layer_rule({ name = "macdock", match = { namespace = "macdock" }, blur = true, ignore_alpha = 0.2, no_anim = true })
 hl.layer_rule({ name = "macspot", match = { namespace = "macspot" }, blur = true, ignore_alpha = 0.05, no_anim = true })
 hl.layer_rule({ name = "macbarbg", match = { namespace = "macbarbg" }, blur = true, ignore_alpha = 0.05, no_anim = true })

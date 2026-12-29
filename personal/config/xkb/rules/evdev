@@ -1,0 +1,5 @@
+// My own keyboard options, on top of the system ones.
+! include %S/evdev
+
+! option                    = symbols
+  macshell:alt_super_toggle = +macshell(alt_super_toggle)

@@ -1,0 +1,8 @@
+// Alt + Super switches to the next layout, whichever of the two is pressed first. XKB has no option for this pair.
+partial modifier_keys
+xkb_symbols "alt_super_toggle" {
+    key <LALT> {[  NoSymbol,  ISO_Next_Group  ], type[group1] = "PC_SUPER_LEVEL2" };
+    key <RALT> {[  NoSymbol,  ISO_Next_Group  ], type[group1] = "PC_SUPER_LEVEL2" };
+    key <LWIN> {[  Super_L,   ISO_Next_Group  ], type[group1] = "PC_ALT_LEVEL2" };
+    key <RWIN> {[  Super_R,   ISO_Next_Group  ], type[group1] = "PC_ALT_LEVEL2" };
+};
