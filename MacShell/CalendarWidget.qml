@@ -14,6 +14,9 @@
 // Days with events get dots in the colours of their calendars, and a click on a day lists its events: in place of the month
 // (small, large) or on the left of it (medium). The data comes from MacWidgets.qml; without it this is the plain month.
 //
+// The buttons at the top go to other months and back to today: "‹ Today ›" like the Calendar app (large), "‹ ● ›" like the
+// small month in its sidebar (small, medium).
+//
 // The item's own x / y are its position on the screen, which is how the glass knows which part of the wallpaper
 // sits behind it (it follows the widget while it is dragged).
 import QtQuick
@@ -36,11 +39,13 @@ Item {
 
     // ── events ──
     property bool hasEvents: false      // there is a calendar service: days can be clicked
-    property string eventMonth: ""      // "2026-12": the month eventDays belongs to
-    property var eventDays: ({})        // day of the month -> [{ t: title, c: colour, a: all day, s / e: minutes, -1 = another day }]
+    property var eventMonths: ({})      // "2026-12" -> day of the month -> [{ t: title, c: colour, a: all day, s / e: minutes, -1 = another day }]
     property string openDay: ""         // "2026-12-25": the day whose events are listed ("" = none)
     property bool use24h: true
     signal dayClicked(string day)       // the new openDay
+
+    property string shownMonth: ""      // "2027-01": the month on show ("" = the current one)
+    signal monthClicked(string month)   // the new shownMonth
 
     // ── liquid glass inputs (the Appearance sliders) ──
     property bool glassReady: false     // liquidglass.frag.qsb compiled
@@ -94,18 +99,34 @@ Item {
     readonly property var monthNames: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
     readonly property var dayNames: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
     readonly property var letters: ["S", "M", "T", "W", "T", "F", "S"]
-    readonly property var cal: {
-        var d = w.now, y = d.getFullYear(), m = d.getMonth();
+    function keyOf(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); }
+    readonly property string monthKey: shownMonth || keyOf(now)
+    readonly property bool isNow: monthKey === keyOf(now)
+    readonly property var cal: {        // the month on show; today = 0 when it is another month
+        var d = w.now, y = parseInt(w.monthKey.substring(0, 4), 10), m = parseInt(w.monthKey.substring(5), 10) - 1;
         var first = new Date(y, m, 1).getDay();
-        return { year: y, month: m, today: d.getDate(), weekday: d.getDay(),
+        return { year: y, month: m, today: w.isNow ? d.getDate() : 0, weekday: d.getDay(),
                  lead: (first - w.weekStart + 7) % 7, days: new Date(y, m + 1, 0).getDate() };
     }
-
-    readonly property string monthKey: cal.year + "-" + String(cal.month + 1).padStart(2, "0")
+    function goMonth(by) {              // 0 = back to today
+        var key = keyOf(by === 0 ? now : new Date(cal.year, cal.month + by, 1));
+        monthClicked(key === keyOf(now) ? "" : key);
+    }
+    // a new month slides in from the side it is on
+    property string lastKey: ""
+    onMonthKeyChanged: {
+        if (lastKey !== "") { slideIn.from = (monthKey > lastKey ? 16 : -16) * s; monthIn.restart(); }
+        lastKey = monthKey;
+    }
+    ParallelAnimation {
+        id: monthIn
+        NumberAnimation { id: slideIn; target: gridShift; property: "x"; to: 0; duration: 220; easing.type: Easing.OutCubic }
+        NumberAnimation { target: grid; property: "opacity"; from: 0; to: 1; duration: 220; easing.type: Easing.OutCubic }
+    }
     // a day of another month (it was left open over midnight) counts as closed
     readonly property int shownDay: hasEvents && openDay.startsWith(monthKey + "-") ? parseInt(openDay.substring(8), 10) : 0
     readonly property bool monthShown: shownDay === 0 || isMedium
-    function eventsOn(day) { return hasEvents && eventMonth === monthKey ? (eventDays[day] || []) : []; }
+    function eventsOn(day) { return hasEvents && eventMonths[monthKey] ? (eventMonths[monthKey][day] || []) : []; }
     function clock(minutes) {
         var h = Math.floor(minutes / 60) % 24, m = String(minutes % 60).padStart(2, "0");
         return use24h ? String(h).padStart(2, "0") + ":" + m : (h % 12 === 0 ? 12 : h % 12) + ":" + m + (h < 12 ? " AM" : " PM");
@@ -305,6 +326,7 @@ Item {
     Item {
         id: grid
         visible: w.monthShown
+        transform: Translate { id: gridShift }
         x: Math.round(w.gridSpec.x * w.s)
         y: Math.round(w.gridSpec.y * w.s)
         width: Math.round(w.width - w.gridSpec.r * w.s) - x
@@ -405,14 +427,18 @@ Item {
         visible: w.isSmall && w.monthShown
         x: 13 * w.s
         y: 10 * w.s
-        text: w.monthNames[w.cal.month].toUpperCase()
+        width: nav.x - x - 2 * w.s
+        fontSizeMode: Text.HorizontalFit
+        minimumPixelSize: 9
+        text: w.cal.year === w.now.getFullYear() ? w.monthNames[w.cal.month].toUpperCase()
+                                                 : w.monthNames[w.cal.month].substring(0, 3).toUpperCase() + " " + w.cal.year
         color: w.red
         font.family: Fonts.forWeight(Font.Bold, w.fam)
         font.pixelSize: 13 * w.s
         font.weight: Font.Bold
     }
 
-    // ── medium: weekday, big day number and month on the left ──
+    // ── medium: weekday, big day number and month on the left; for another month its name and year ──
     Rectangle {   // divider
         visible: w.isMedium
         x: 164 * w.s; y: 16 * w.s
@@ -423,9 +449,10 @@ Item {
         visible: w.isMedium && w.shownDay === 0
         x: w.pad
         y: 14 * w.s
-        width: 142 * w.s
-        elide: Text.ElideRight
-        text: w.dayNames[w.cal.weekday].toUpperCase()
+        width: nav.x - x - 2 * w.s
+        fontSizeMode: Text.HorizontalFit
+        minimumPixelSize: 9
+        text: (w.isNow ? w.dayNames[w.cal.weekday] : w.monthNames[w.cal.month]).toUpperCase()
         color: w.red
         font.family: Fonts.forWeight(Font.Bold, w.fam)
         font.pixelSize: 13 * w.s
@@ -435,14 +462,14 @@ Item {
         visible: w.isMedium && w.shownDay === 0
         x: w.pad - 1 * w.s
         y: 30 * w.s
-        text: w.cal.today
+        text: w.isNow ? w.cal.today : w.cal.year
         color: w.fg
         font.family: w.fam
         font.pixelSize: 58 * w.s
         font.weight: Font.Light
     }
     Text {
-        visible: w.isMedium && w.shownDay === 0
+        visible: w.isMedium && w.shownDay === 0 && w.isNow
         x: w.pad
         y: w.height - w.pad + 1 * w.s - implicitHeight
         width: 142 * w.s
@@ -579,6 +606,87 @@ Item {
                     }
                 }
             }
+        }
+    }
+
+    // ── previous month, today, next month ──
+    component NavButton: Item {
+        id: nb
+        property int step: 0            // -1, 0 = today, 1
+        readonly property bool big: w.isLarge
+        readonly property bool idle: step === 0 && w.isNow      // today is on show already
+        width: step === 0 && big ? todayText.implicitWidth + 12 * w.s : (big ? 26 : 14) * w.s
+        height: parent.height
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: nb.big ? 2 * w.s : 0
+            radius: nb.big ? height / 2 : 5 * w.s
+            color: w.fg
+            opacity: nb.idle ? 0 : (nbArea.pressed ? 0.20 : (nbArea.containsMouse ? 0.10 : 0))
+            Behavior on opacity { NumberAnimation { duration: 120 } }
+        }
+        Canvas {   // chevron
+            visible: nb.step !== 0
+            anchors.centerIn: parent
+            width: Math.round((nb.big ? 14 : 10) * w.s); height: width
+            property color ink: w.fg
+            onInkChanged: requestPaint()
+            onWidthChanged: requestPaint()
+            onPaint: {
+                var c = getContext("2d"), u = width / 14, tip = 7 + 2.4 * nb.step, end = 7 - 2.4 * nb.step;
+                c.reset();
+                c.strokeStyle = ink;
+                c.lineWidth = (nb.big ? 1.9 : 2.3) * u;
+                c.lineCap = "round"; c.lineJoin = "round";
+                c.beginPath(); c.moveTo(end * u, 2.2 * u); c.lineTo(tip * u, 7 * u); c.lineTo(end * u, 11.8 * u); c.stroke();
+            }
+        }
+        Rectangle {
+            visible: nb.step === 0 && !nb.big
+            anchors.centerIn: parent
+            width: 2 * Math.round(3 * w.s); height: width; radius: width / 2
+            color: nb.idle ? w.fgSub : w.fg
+        }
+        Text {
+            id: todayText
+            visible: nb.step === 0 && nb.big
+            anchors.centerIn: parent
+            text: I18n.tr("Today")
+            color: nb.idle ? w.fgSub : w.fg
+            font.family: Fonts.forWeight(Font.DemiBold, w.fam)
+            font.pixelSize: 13 * w.s
+            font.weight: Font.DemiBold
+        }
+        MouseArea {
+            id: nbArea
+            anchors.fill: parent
+            anchors.topMargin: nb.big ? 0 : -5 * w.s        // the small ones are easier to hit than they look
+            anchors.bottomMargin: anchors.topMargin
+            enabled: !w.editing
+            hoverEnabled: true
+            cursorShape: nb.idle ? Qt.ArrowCursor : Qt.PointingHandCursor
+            onClicked: if (!nb.idle) w.goMonth(nb.step)
+        }
+    }
+    Item {
+        id: nav
+        visible: w.monthShown
+        x: Math.round((w.isMedium ? 157 * w.s : w.width - (w.isLarge ? 15 : 10) * w.s) - width)
+        y: Math.round((w.isLarge ? 16 : (w.isMedium ? 14 : 10)) * w.s)
+        width: navRow.width
+        height: Math.round((w.isLarge ? 26 : 16) * w.s)
+        Rectangle {
+            visible: w.isLarge
+            anchors.fill: parent
+            radius: height / 2
+            color: w.dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.07)
+        }
+        Row {
+            id: navRow
+            height: parent.height
+            NavButton { step: -1 }
+            NavButton { step: 0 }
+            NavButton { step: 1 }
         }
     }
 }

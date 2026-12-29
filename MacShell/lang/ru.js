@@ -10,6 +10,7 @@ var strings = {
     "until": "до",
     "All day": "Весь день",
     "No Events": "Нет событий",
+    "Today": "Сегодня",
     "Untitled": "Без названия",
     "Location": "Местоположение",
     "Light or Dark appearance for Spotlight and the top bar dropdown menus only": "Светлое или тёмное оформление только для Spotlight и выпадающих меню верхней панели",
