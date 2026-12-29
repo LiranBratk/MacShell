@@ -108,7 +108,7 @@ The two are installed as **separate** Quickshell configs (neither lives inside t
 | `MacDock.qml` | Dock, window previews, and the Settings window. |
 | `ClockApp.qml` | The Clock app window (opened from the menu bar clock). |
 | `MacWidgets.qml` | Desktop widgets layer (data, placement, editing). |
-| `calendar-events.py` | Reads this month's events for the Calendar widget from GNOME's calendar service. |
+| `calendar-events.py`, `CalendarEvent.qml` | Reads the events for the Calendar widget and the menu bar's calendar from GNOME's calendar service; one event in their lists. |
 | `WidgetVisual.qml` | Draws one widget; shared by the desktop layer and the Liquid Glass backdrop, so menus refract the widgets too. |
 | `WeatherWidget.qml`, `WeatherIcon.qml`, `WeatherHourCol.qml`, `CalendarWidget.qml`, `ClockWidget.qml`, `PlayerWidget.qml`, `PlayerArt.qml`, `PlayerBtn.qml`, `PlayerGlyph.qml`, `ImageWidget.qml`, `MarqueeText.qml` | The widgets and their helpers (`ImageWidget.qml` shows a picture of your choice). |
 | `SPopUp.qml`, `Dissolve.qml`, `MorphText.qml`, `MorphGlyph.qml`, `WGlyph.qml`, `ClockGlyph.qml`, `Wheel.qml` | Shared UI pieces and effects. |
@@ -171,7 +171,7 @@ and more files...
 | Keep Awake | `systemd-inhibit` |
 | Lock / Sleep / Restart / Shut Down | `loginctl`, `systemctl` (UWSM sessions are stopped via `uwsm`) |
 | Trash watching / emptying | `inotify-tools` (`inotifywait`), `ktrash6`/`ktrash5`, or a file manager (`dolphin`, `nautilus`, `thunar`, `nemo`, `pcmanfm-qt`) |
-| Your events in the Calendar widget | `evolution-data-server` and PyGObject (see [Desktop widgets](#desktop-widgets)) |
+| Your events in the Calendar widget and the menu bar's calendar | `evolution-data-server` and PyGObject (see [Desktop widgets](#desktop-widgets)) |
 | Folder pickers in Settings, picking a picture for an Image widget | `zenity`, `kdialog` or `yad` |
 | "About This Linux" | `fastfetch` or `neofetch` |
 | Do Not Disturb (Focus) | `dunstctl`, `makoctl` or `swaync-client` (only if you keep one of those) |
@@ -384,8 +384,8 @@ An Image widget shows a picture you choose: press **+ S / M / L** on the Image r
 `kdialog` or `yad`). The picture is copied to `~/.config/macwidgets/images`, so it keeps working if the original
 moves. To change it later use **Edit on Desktop** and press **Choose Image…** on the widget.
 
-The Calendar widget marks the days that have events with dots in the colours of your calendars; click a day to list its
-events, click the list to go back. It reads (never writes) the calendars of GNOME's calendar service, so add an account
+The Calendar widget (and the calendar behind the menu bar's clock) marks the days that have events with dots in the colours of your calendars; click a day to list its
+events, click the list to go back. The arrows go to other months, the dot or Today button back to today. It reads (never writes) the calendars of GNOME's calendar service, so add an account
 once in GNOME Online Accounts, GNOME Calendar or Evolution: iCloud, Google, Nextcloud, any CalDAV server or a local
 calendar. Calendars you untick there are hidden here too, and an event that is in two calendars (same title and time) is
 listed once. It syncs every 10 minutes and when the network comes back.

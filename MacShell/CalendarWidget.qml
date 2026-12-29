@@ -127,16 +127,6 @@ Item {
     readonly property int shownDay: hasEvents && openDay.startsWith(monthKey + "-") ? parseInt(openDay.substring(8), 10) : 0
     readonly property bool monthShown: shownDay === 0 || isMedium
     function eventsOn(day) { return hasEvents && eventMonths[monthKey] ? (eventMonths[monthKey][day] || []) : []; }
-    function clock(minutes) {
-        var h = Math.floor(minutes / 60) % 24, m = String(minutes % 60).padStart(2, "0");
-        return use24h ? String(h).padStart(2, "0") + ":" + m : (h % 12 === 0 ? 12 : h % 12) + ":" + m + (h < 12 ? " AM" : " PM");
-    }
-    function eventTime(ev) {
-        if (ev.a) return I18n.tr("All day");
-        if (ev.s === ev.e) return clock(ev.s);
-        if (ev.s < 0) return I18n.tr("until") + " " + clock(ev.e);        // began the day before
-        return clock(ev.s) + " \u2013" + (ev.e >= 0 ? " " + clock(ev.e) : "");
-    }
 
     // ───────────────────────── background ─────────────────────────
     // Normal: solid card
@@ -570,41 +560,16 @@ Item {
             spacing: Math.round((w.isLarge ? 10 : 5) * w.s)
             model: dayView.events
             BackArea { parent: dayList.contentItem; width: dayList.width; height: Math.max(dayList.height, dayList.contentHeight) }
-            delegate: Item {
-                id: ev
+            delegate: CalendarEvent {
                 required property var modelData
+                event: modelData
                 width: dayList.width
-                height: evText.height
-                Rectangle {
-                    width: Math.max(3, Math.round((w.isLarge ? 4 : 3) * w.s)); height: parent.height
-                    radius: width / 2
-                    color: ev.modelData.c
-                }
-                Column {
-                    id: evText
-                    x: Math.round((w.isLarge ? 12 : 8) * w.s)
-                    width: parent.width - x
-                    Text {
-                        width: parent.width
-                        text: ev.modelData.t || I18n.tr("Untitled")
-                        textFormat: Text.PlainText           // titles come from other people's invitations
-                        horizontalAlignment: Text.AlignLeft
-                        elide: Text.ElideRight
-                        maximumLineCount: 1
-                        color: w.fg
-                        font.family: Fonts.forWeight(Font.DemiBold, w.fam)
-                        font.pixelSize: (w.isLarge ? 16 : 12) * w.s
-                        font.weight: Font.DemiBold
-                    }
-                    Text {
-                        width: parent.width
-                        text: w.eventTime(ev.modelData)
-                        elide: Text.ElideRight
-                        color: w.fgSub
-                        font.family: w.fam
-                        font.pixelSize: (w.isLarge ? 13 : 10.5) * w.s
-                    }
-                }
+                use24h: w.use24h
+                fg: w.fg; fgSub: w.fgSub; fam: w.fam
+                titlePx: (w.isLarge ? 16 : 12) * w.s
+                timePx: (w.isLarge ? 13 : 10.5) * w.s
+                barW: Math.max(3, Math.round((w.isLarge ? 4 : 3) * w.s))
+                gap: (w.isLarge ? 8 : 5) * w.s
             }
         }
     }

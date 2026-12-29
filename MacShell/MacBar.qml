@@ -5056,6 +5056,9 @@ Scope {
                 property string armed: ""
                 property int calYear: 2026
                 property int calMonth: 0
+                property string calSel: ""          // "2026-12-25": the day whose events are listed
+                readonly property var calHost: root.hub ? root.hub.widgets : null      // MacWidgets.qml reads the events
+                readonly property bool calEvents: calHost !== null && calHost.calReady
                 property string wifiPrompt: ""      // ssid whose password field is open in the Wi-Fi popover
                 property bool ccEdit: false         // Control Center is in "Edit Controls" mode
                 onCcEditChanged: root.ccEditing = ccEdit
@@ -5279,7 +5282,7 @@ Scope {
                     if (["apple", "app", "file", "edit", "view", "window", "help"].indexOf(name) >= 0) menuDropX = x;
                     if (["apple", "app", "file", "edit", "view", "window", "help"].indexOf(name) >= 0) root.refreshActive();
                     if (["apple", "app", "file", "edit", "view", "window", "help"].indexOf(name) >= 0) menuModel = root.menuModelFor(name);
-                    if (name === "cal") { var d = new Date(); calYear = d.getFullYear(); calMonth = d.getMonth(); }
+                    if (name === "cal") selectDay(new Date());
                     pop = name;
                 }
                 function hoverPop(name, x) {
@@ -5294,15 +5297,31 @@ Scope {
                     var today = new Date(), out = [];
                     for (var i = 0; i < 42; i++) {
                         var d = new Date(calYear, calMonth, 1 - off + i);
-                        out.push({ n: d.getDate(), cur: d.getMonth() === calMonth,
+                        out.push({ n: d.getDate(), cur: d.getMonth() === calMonth, date: d, key: dayKey(d),
                                    today: d.getFullYear() === today.getFullYear() && d.getMonth() === today.getMonth() && d.getDate() === today.getDate() });
                     }
                     return out;
                 }
                 function shiftMonth(delta) {
-                    var d = new Date(calYear, calMonth + delta, 1);
-                    calYear = d.getFullYear(); calMonth = d.getMonth();
+                    var d = new Date(calYear, calMonth + delta, 1), now = new Date();
+                    selectDay(dayKey(d).substring(0, 7) === dayKey(now).substring(0, 7) ? now : d);
                 }
+                function dayKey(d) { return Qt.formatDate(d, "yyyy-MM-dd"); }
+                function selectDay(d) { calYear = d.getFullYear(); calMonth = d.getMonth(); calSel = dayKey(d); }
+                // the events of a day, or null while its month has not been read yet
+                function eventsOn(key) {
+                    var days = calEvents ? calHost.calMonths[key.substring(0, 7)] : undefined;
+                    return days ? (days[parseInt(key.substring(8), 10)] || []) : null;
+                }
+                // the month on show and its neighbours: their days are in the grid too, and are ready when you go there
+                function askEvents() {
+                    if (!calHost) return;
+                    var out = [];
+                    for (var i = -1; pop === "cal" && i <= 1; i++) out.push(dayKey(new Date(calYear, calMonth + i, 1)).substring(0, 7));
+                    calHost.askCalendar(win.modelData.name, out);
+                }
+                readonly property string calAskFor: pop === "cal" ? calYear + "-" + calMonth : ""
+                onCalAskForChanged: Qt.callLater(askEvents)     // later: year and month change one after the other
                 readonly property var calData: { clock.date; return calCells(); }
 
                 // ── Liquid Glass backdrop: wallpaper + live windows behind the popovers, in screen coordinates ──
@@ -7884,6 +7903,7 @@ Scope {
                         dark: root.effDark
                         tint: root.menuBorderColor
                     }
+                    MouseArea { anchors.fill: parent }          // swallow clicks between the days so the calendar doesn't close
                     Column {
                         id: calCol
                         x: 16; y: 14
@@ -7914,13 +7934,23 @@ Scope {
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: 2
                                 Repeater {
-                                    model: [{ k: "chevL", d: -1 }, { k: "chevR", d: 1 }]
+                                    model: [{ k: "chevL", d: -1 }, { k: "", d: 0 }, { k: "chevR", d: 1 }]      // the dot goes back to today
                                     delegate: Rectangle {
                                         required property var modelData
                                         width: 26; height: 26; radius: 13
                                         color: cna.containsMouse ? pal.hover : "transparent"
-                                        Glyph { anchors.centerIn: parent; width: 13; height: 13; kind: parent.modelData.k; color: pal.fg }
-                                        MouseArea { id: cna; anchors.fill: parent; hoverEnabled: true; onClicked: ui.shiftMonth(parent.modelData.d) }
+                                        Glyph { visible: parent.modelData.d !== 0; anchors.centerIn: parent; width: 13; height: 13; kind: parent.modelData.k; color: pal.fg }
+                                        Rectangle {
+                                            visible: parent.modelData.d === 0
+                                            anchors.centerIn: parent
+                                            width: 8; height: 8; radius: 4
+                                            color: ui.calSel === ui.dayKey(clock.date) ? pal.fg3 : pal.fg
+                                        }
+                                        MouseArea {
+                                            id: cna
+                                            anchors.fill: parent; hoverEnabled: true
+                                            onClicked: if (parent.modelData.d === 0) ui.selectDay(new Date()); else ui.shiftMonth(parent.modelData.d)
+                                        }
                                     }
                                 }
                             }
@@ -7941,15 +7971,44 @@ Scope {
                         Grid {
                             columns: 7
                             Repeater {
-                                model: ui.calData
+                                model: 42           // not the days themselves: new cells would lose track of the pointer
                                 delegate: Item {
-                                    required property var modelData
+                                    id: calDay
+                                    required property int index
+                                    readonly property var modelData: ui.calData[index]
+                                    readonly property var dots: {
+                                        var evs = ui.eventsOn(modelData.key) || [], out = [];
+                                        for (var i = 0; i < evs.length && out.length < 3; i++) if (out.indexOf(evs[i].c) < 0) out.push(evs[i].c);
+                                        return out;
+                                    }
                                     width: calCol.width / 7
-                                    height: 32
+                                    height: ui.calEvents ? 36 : 32
                                     Rectangle {
                                         anchors.centerIn: parent
                                         width: 28; height: 28; radius: 14
-                                        color: parent.modelData.today ? root.accent : "transparent"
+                                        color: parent.modelData.today ? root.accent
+                                             : (ui.calEvents && parent.modelData.key === ui.calSel ? pal.btnHover : (calDayArea.containsMouse ? pal.hover : "transparent"))
+                                    }
+                                    Row {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        y: 33
+                                        spacing: 2
+                                        opacity: calDay.modelData.cur ? 1 : 0.45
+                                        Repeater {
+                                            model: calDay.dots
+                                            delegate: Rectangle {
+                                                required property string modelData
+                                                width: 4; height: 4; radius: 2
+                                                color: modelData
+                                            }
+                                        }
+                                    }
+                                    MouseArea {
+                                        id: calDayArea
+                                        anchors.fill: parent
+                                        enabled: ui.calEvents
+                                        hoverEnabled: true
+                                        onClicked: ui.selectDay(calDay.modelData.date)
                                     }
                                     Text {
                                         anchors.centerIn: parent
@@ -7959,6 +8018,45 @@ Scope {
                                         font.pixelSize: 13
                                         font.weight: parent.modelData.today ? Font.DemiBold : Font.Normal
                                     }
+                                }
+                            }
+                        }
+
+                        // the events of the chosen day
+                        Column {
+                            id: calDayCol
+                            visible: ui.calEvents
+                            width: parent.width
+                            spacing: 8
+                            readonly property var events: ui.eventsOn(ui.calSel)
+                            Rectangle { width: parent.width; height: 1; color: pal.sep }
+                            Text {
+                                text: ui.calSel === ui.dayKey(clock.date) ? I18n.tr("Today")
+                                    : I18n.locale().toString(new Date(ui.calYear, ui.calMonth, parseInt(ui.calSel.substring(8), 10) || 1), "dddd, d MMMM")
+                                color: pal.fg2
+                                font.family: root.fontForWeight(Font.DemiBold, pal.fam); font.pixelSize: 12; font.weight: Font.DemiBold
+                            }
+                            Text {
+                                visible: calDayCol.events !== null && calDayCol.events.length === 0
+                                text: I18n.tr("No Events")
+                                color: pal.fg3
+                                font.family: root.fontForWeight(Font.DemiBold, pal.fam); font.pixelSize: 13; font.weight: Font.DemiBold
+                            }
+                            ListView {
+                                visible: count > 0
+                                width: parent.width
+                                height: Math.min(contentHeight, 176)        // four events and a bit: there is more below
+                                clip: true
+                                boundsBehavior: Flickable.StopAtBounds
+                                spacing: 8
+                                model: calDayCol.events || []
+                                delegate: CalendarEvent {
+                                    required property var modelData
+                                    event: modelData
+                                    width: ListView.view.width
+                                    use24h: root.use24h
+                                    fg: pal.fg; fgSub: pal.fg2; fam: pal.fam
+                                    titlePx: 13; timePx: 11; barW: 3; gap: 7
                                 }
                             }
                         }
