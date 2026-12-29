@@ -23,5 +23,7 @@ mkdir -p "$state"
 pwd > "$state/local-clone"
 # USB drives mount when they are plugged in
 bash personal/usb-automount/install.sh || echo "USB drives will not mount by themselves. Later: bash personal/usb-automount/install.sh" >&2
+# links in WhatsApp open in the main Brave window
+bash personal/whatsapp-links/install.sh || echo "WhatsApp links will open in WhatsApp's own profile. Later: bash personal/whatsapp-links/install.sh" >&2
 # last, because it asks for the password
 bash personal/bluetooth/install.sh || echo "The Bluetooth fixes were not installed. Later: bash personal/bluetooth/install.sh" >&2

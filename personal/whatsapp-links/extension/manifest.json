@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "WhatsApp links in the main profile",
+  "version": "1.0.0",
+  "description": "WhatsApp runs in its own Brave profile, and Brave opens its links there too. This hands them to the main profile.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtjxbIsCRI9IzXifI/sj2TikpGvgXphFx/PhdoSjqZCDVxXqh75zOJaq4SvWSYqQZjwUKRB9d90e8N01fU2iDbaFomPViGoWBSa7PSyMFYGEoGez7tm+3tt+a29+U/IwABiJvOAuhgWHNIAxrFO7evcjHNp7JZ44WLMlMxM/c6HmRNcuLWWLUGh1yt4/tLJHBPZ5UE4yzH0RXLIlbqJYpfp5AqCXQtam6ChI1UgOYRyRj0zbz3kx3DDqNRXzEtbs/lqYzu1kFa+lnbFo+uzLU5Q055pYdSblJnE7xS7C3Ov3Z+1sPMMBp/l3Tpks1M34nPoXEzvQi3UruPkYPQeuZwQIDAQAB",
+  "permissions": ["nativeMessaging", "webNavigation"],
+  "host_permissions": ["https://web.whatsapp.com/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://web.whatsapp.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_start"
+    }
+  ]
+}

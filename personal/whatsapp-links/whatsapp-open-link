@@ -1,0 +1,79 @@
+#!/usr/bin/python3
+"""Opens a link from WhatsApp in Brave's main profile and goes to the window it opened in.
+
+Brave starts this for the extension next to it (native messaging: a 4-byte length, then JSON, both ways).
+"""
+import json
+import os
+import re
+import socket
+import struct
+import subprocess
+import sys
+import time
+
+LAUNCHER = "brave-browser.desktop"  # starts Brave with the main profile
+FOCUS = (
+    'local old = hl.get_config("cursor.no_warps"); hl.config({ cursor = { no_warps = true } }); '
+    'pcall(function() hl.dispatch(hl.dsp.focus({ window = "address:0x%s" })); hl.dispatch(hl.dsp.window.bring_to_top()) end); '
+    "hl.config({ cursor = { no_warps = old } })"
+)
+
+
+def hyprland_events():
+    path = "{XDG_RUNTIME_DIR}/hypr/{HYPRLAND_INSTANCE_SIGNATURE}/.socket2.sock"
+    try:
+        events = socket.socket(socket.AF_UNIX)
+        events.connect(path.format_map(os.environ))
+        return events
+    except (KeyError, OSError):
+        return None
+
+
+def is_browser(address):
+    clients = json.loads(subprocess.run(["hyprctl", "clients", "-j"], capture_output=True, text=True).stdout)
+    return any(c["address"] == f"0x{address}" and c["class"] == "brave-browser" for c in clients)
+
+
+def follow(events, seconds=5):
+    """The window that got the tab asks for the focus; Hyprland only reports that ("urgent")."""
+    end, data = time.monotonic() + seconds, b""
+    while (left := end - time.monotonic()) > 0:
+        events.settimeout(left)
+        try:
+            chunk = events.recv(4096)
+        except TimeoutError:
+            return
+        if not chunk:
+            return
+        *lines, data = (data + chunk).split(b"\n")
+        for line in lines:
+            found = re.fullmatch(rb"urgent>>(?:0x)?([0-9a-f]+)", line)
+            if found and is_browser(address := found[1].decode()):
+                subprocess.run(["hyprctl", "eval", FOCUS % address], stdout=subprocess.DEVNULL)
+                return
+
+
+def reply(message):
+    data = json.dumps(message).encode()
+    sys.stdout.buffer.write(struct.pack("=I", len(data)) + data)
+    sys.stdout.buffer.flush()
+
+
+def main():
+    size, = struct.unpack("=I", sys.stdin.buffer.read(4))
+    url = json.loads(sys.stdin.buffer.read(size))["url"]
+    if not re.match(r"https?://", url):
+        return reply({"ok": False, "error": "not a web link"})
+    events = hyprland_events()
+    try:
+        subprocess.run(["gtk-launch", LAUNCHER, url], check=True, stdout=subprocess.DEVNULL)
+    except (OSError, subprocess.CalledProcessError) as error:
+        return reply({"ok": False, "error": str(error)})
+    if events:
+        follow(events)
+    reply({"ok": True})
+
+
+if __name__ == "__main__":
+    main()

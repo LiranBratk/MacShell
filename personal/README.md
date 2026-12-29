@@ -25,6 +25,9 @@ bash ~/dev/MacShell/personal/setup.sh
 It asks for the password once more at the end, for `personal/bluetooth/install.sh`: a Bluetooth keyboard or mouse may wake the
 computer, and Bluetooth restarts by itself when one of them connects after sleep but does nothing.
 
+Links clicked in WhatsApp open in the main Brave window (`personal/whatsapp-links`). The WhatsApp, Notes and Brave launchers have to
+exist first; if they are added later, run `bash personal/whatsapp-links/install.sh` again and restart Brave.
+
 Set by hand afterwards, because this repository is public or the files are large:
 
 - wallpapers: copy them to `~/Pictures/Wallpapers`
