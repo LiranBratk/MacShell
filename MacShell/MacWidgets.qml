@@ -180,7 +180,7 @@ Scope {
         for (var i = 0; i < wmodel.count; i++)
             if (wmodel.get(i).wid === id) { wmodel.remove(i); break; }
         recount(); scheduleSave();
-        openCalendarDay(id, undefined);
+        showCalendarMonth(id, undefined);
     }
     // minus button in the Settings gallery: removes the most recently added widget of that kind
     function removeLast(type, style, size) {
@@ -396,10 +396,9 @@ Scope {
     readonly property alias extras: extraWidgets
     ExtraWidgets { id: extraWidgets; host: root }
 
-    // the same for the Calendar widgets, once there are calendars to show
+    // the same for the Calendar widgets
     readonly property var calendarRects: {
         var r = rev, out = [];
-        if (!calReady) return out;
         for (var i = 0; i < wmodel.count; i++) {
             var m = wmodel.get(i);
             if (m.wtype !== "calendar") continue;
@@ -414,25 +413,39 @@ Scope {
     readonly property bool use24h: hub && hub.bar ? hub.bar.use24h : true
     property bool calReady: false              // the service answered
     property bool calMissing: false            // not installed: the widget is the plain month
-    property string calMonth: ""               // "2026-12", the month calDays belongs to
-    property var calDays: ({})                 // day of the month -> [{ t: title, c: colour, a: all day, s / e: minutes, -1 = another day }]
+    property var calMonths: ({})               // "2026-12" -> day of the month -> [{ t: title, c: colour, a: all day, s / e: minutes, -1 = another day }]
     property var calOpen: ({})                 // widget id -> "2026-12-25", the day it shows; here, so the glass backdrop's copy shows it too
-    function openCalendarDay(id, day) {
+    property var calShown: ({})                // widget id -> "2027-01", the month it shows ("" = the current one)
+    function withKey(map, key, value) {        // a changed copy, so that bindings notice
         var o = {};
-        for (var k in calOpen) o[k] = calOpen[k];
-        o[id] = day;
-        calOpen = o;
+        for (var k in map) o[k] = map[k];
+        o[key] = value;
+        return o;
     }
+    function openCalendarDay(id, day) { calOpen = withKey(calOpen, id, day); }
+    function showCalendarMonth(id, month) {
+        openCalendarDay(id, undefined);
+        calShown = withKey(calShown, id, month);
+    }
+    // the months besides the current one that calendar-events.py has to watch
+    readonly property string calAsked: {
+        var out = [];
+        for (var k in calShown) if (calShown[k] && out.indexOf(calShown[k]) < 0) out.push(calShown[k]);
+        return out.sort().join(" ");
+    }
+    onCalAskedChanged: if (calProc.running) calProc.write(calAsked + "\n")
     readonly property bool calWanted: { var r = rev; return ready && !calMissing && count("calendar") > 0; }
     onCalWantedChanged: calProc.running = calWanted
     Process {
         id: calProc
         command: ["python3", decodeURIComponent(Qt.resolvedUrl("calendar-events.py").toString().replace("file://", ""))]
+        stdinEnabled: true
+        onStarted: if (root.calAsked !== "") write(root.calAsked + "\n")
         stdout: SplitParser {
             onRead: line => {
                 try {
                     var o = JSON.parse(line);
-                    root.calMonth = o.month; root.calDays = o.days; root.calReady = true;
+                    root.calMonths = root.withKey(root.calMonths, o.month, o.days); root.calReady = true;
                 } catch (err) { console.log("[macwidgets] calendar events:", err); }
             }
         }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""This month's events for the Calendar widget.
+"""The events of a month for the Calendar widget.
 
 Reads the calendars of GNOME's calendar service (evolution-data-server), which also does the signing in and the syncing:
 every calendar added in GNOME Online Accounts, GNOME Calendar or Evolution (iCloud, Google, Nextcloud, local ...) is there.
@@ -8,6 +8,8 @@ Read only: nothing is ever written to a calendar.
 Keeps running while a Calendar widget is on the desktop, and prints one line of JSON at the start and after every change:
     {"month": "2026-12", "days": {"25": [{"t": title, "c": "#rrggbb", "a": all day, "s": start, "e": end}, ...]}}
 s / e are minutes since midnight, or -1 when the event began before / goes on after that day.
+The current month is always watched. A line like "2027-01 2027-02" on stdin adds those months, in place of the ones of the
+line before; each month is printed on a line of its own.
 Exits with status 3 when the calendar service or its Python bindings are not installed.
 """
 import ctypes
@@ -36,9 +38,22 @@ SYNC_EVERY = 10 * 60          # seconds; the service's own default is 30 or 60 m
 CALENDAR = EDataServer.SOURCE_EXTENSION_CALENDAR
 
 
-def month_range():
-    first = date.today().replace(day=1)
-    return first, (first + timedelta(days=32)).replace(day=1)
+def this_month():
+    return date.today().replace(day=1)
+
+
+def next_month(first):
+    return (first + timedelta(days=32)).replace(day=1)
+
+
+def parse_months(words):
+    months = set()
+    for word in words:
+        try:
+            months.add(datetime.strptime(word, "%Y-%m").date())
+        except ValueError:
+            print("not a month:", word, file=sys.stderr)
+    return months
 
 
 def midnight(day):
@@ -50,15 +65,17 @@ def timezone_file():
 
 
 class Watcher:
-    def __init__(self):
-        self.first, self.end = month_range()
+    def __init__(self, asked=()):
+        self.current = this_month()
+        self.months = {self.current, *asked}                  # first days
         self.tzfile = timezone_file()
         self.zone = ECal.util_get_system_timezone() or ICalGLib.Timezone.get_utc_timezone()
         self.clients = {}       # source uid -> client (None while it is being opened)
-        self.views = {}         # source uid -> live view
+        self.views = {}         # (source uid, month) -> live view
         self.pending = 0
         self.wait_until = 0     # see publish()
-        self.printed = None
+        self.printed = {}       # month -> the line
+        self.typed = b""        # stdin, up to the next line end
         self.last_sync = time.time()                          # opening the calendars syncs them
         self.registry = EDataServer.SourceRegistry.new_sync(None)
         for name in ("source-added", "source-removed", "source-changed", "source-enabled", "source-disabled"):
@@ -69,6 +86,27 @@ class Watcher:
         self.network = Gio.NetworkMonitor.get_default()
         self.online = self.network.get_network_available()
         self.network.connect("network-changed", self.network_changed)
+        GLib.io_add_watch(0, GLib.PRIORITY_DEFAULT, GLib.IOCondition.IN | GLib.IOCondition.HUP, self.read_months)
+
+    # ── which months ──
+    def read_months(self, fd, _condition):
+        data = os.read(fd, 4096)
+        *lines, self.typed = (self.typed + data).split(b"\n")
+        if lines:
+            self.watch_months({self.current} | parse_months(lines[-1].decode(errors="replace").split()))
+        return bool(data)                                     # nothing: stdin was closed
+
+    def watch_months(self, months):
+        added = months - self.months
+        self.months = months
+        self.views = {key: view for key, view in self.views.items() if key[1] in months}
+        self.printed = {month: line for month, line in self.printed.items() if month in months}
+        for uid, client in self.clients.items():
+            if client is not None:
+                for month in added:
+                    self.watch(uid, client, month)
+        if added:
+            self.changed(0)                                   # someone is looking at it: no wait
 
     # ── which calendars ──
     def shown(self):
@@ -89,7 +127,7 @@ class Watcher:
 
     def drop(self, uid):
         self.clients.pop(uid, None)
-        self.views.pop(uid, None)
+        self.views = {key: view for key, view in self.views.items() if key[0] != uid}
 
     def opened(self, _source, result, uid):
         try:
@@ -105,29 +143,33 @@ class Watcher:
         client.set_default_timezone(self.zone)
         # (ECal.Client.connect is the function that opens a calendar, so name the signal one)
         GObject.Object.connect(client, "backend-died", lambda *_: (self.drop(uid), self.changed()))
-        span = '(occur-in-time-range? (make-time "%s") (make-time "%s"))' % tuple(
-            time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(midnight(d))) for d in (self.first, self.end))
-        client.get_view(span, None, self.view_ready, uid)
+        for month in self.months:
+            self.watch(uid, client, month)
         self.changed()
 
-    def view_ready(self, client, result, uid):
+    def watch(self, uid, client, month):
+        span = '(occur-in-time-range? (make-time "%s") (make-time "%s"))' % tuple(
+            time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(midnight(d))) for d in (month, next_month(month)))
+        client.get_view(span, None, self.view_ready, (uid, month))
+
+    def view_ready(self, client, result, key):
         try:
             _ok, view = client.get_view_finish(result)
         except GLib.Error as err:
             print("calendar not watched:", err.message, file=sys.stderr)
             return
-        if self.clients.get(uid) is not client:
+        if self.clients.get(key[0]) is not client or key[1] not in self.months:
             return
-        self.views[uid] = view
+        self.views[key] = view
         for name in ("objects-added", "objects-modified", "objects-removed"):
             view.connect(name, lambda *_: self.changed())
         view.start()
 
     # ── the events ──
-    def changed(self):
+    def changed(self, wait=300):
         if self.pending:
             GLib.source_remove(self.pending)
-        self.pending = GLib.timeout_add(300, self.publish)
+        self.pending = GLib.timeout_add(wait, self.publish)
 
     def publish(self):
         self.pending = 0
@@ -136,6 +178,12 @@ class Watcher:
         if None in self.clients.values() and time.monotonic() < self.wait_until:
             self.changed()
             return False
+        for month in sorted(self.months):
+            self.publish_month(month)
+        return False
+
+    def publish_month(self, month):
+        end = next_month(month)
         days = {}
         shown = self.shown()
         for uid, client in list(self.clients.items()):
@@ -143,15 +191,14 @@ class Watcher:
                 continue
             color = shown[uid].get_extension(CALENDAR).get_color() or ""
             color = color if re.fullmatch(r"#[0-9a-fA-F]{6}", color) else DEFAULT_COLOR
-            client.generate_instances_sync(midnight(self.first), midnight(self.end), None, self.instance, (days, color))
+            client.generate_instances_sync(midnight(month), midnight(end), None, self.instance, (days, color, month, end))
         for day, items in days.items():
             items.sort(key=lambda i: (not i["a"], i["s"], i["e"] if i["e"] >= 0 else 1440, i["t"]))
             days[day] = self.once(items)
-        line = json.dumps({"month": self.first.strftime("%Y-%m"), "days": days}, ensure_ascii=False, sort_keys=True)
-        if line != self.printed:
-            self.printed = line
+        line = json.dumps({"month": month.strftime("%Y-%m"), "days": days}, ensure_ascii=False, sort_keys=True)
+        if line != self.printed.get(month):
+            self.printed[month] = line
             print(line, flush=True)
-        return False
 
     @staticmethod
     def once(items):
@@ -166,7 +213,7 @@ class Watcher:
         return when.as_timet_with_zone(zone)
 
     def instance(self, comp, start, end, data, *_):
-        days, color = data
+        days, color, first, stop_at = data
         if comp.get_status() == ICalGLib.PropertyStatus.CANCELLED:
             return True
         title = (comp.get_summary() or "").strip()
@@ -181,8 +228,8 @@ class Watcher:
             begin = date.fromtimestamp(t0)
             last = date.fromtimestamp(max(t0, t1 - 1))        # until midnight = not on the next day
             span = (t0, t1)
-        day = max(begin, self.first)
-        while day <= last and day < self.end:
+        day = max(begin, first)
+        while day <= last and day < stop_at:
             item = {"t": title, "c": color, "a": True, "s": -1, "e": -1}
             if span:
                 if day == begin:
@@ -225,8 +272,9 @@ class Watcher:
 
     # ── once a minute ──
     def tick(self):
-        if month_range()[0] != self.first or timezone_file() != self.tzfile:
-            os.execv(sys.executable, [sys.executable, os.path.abspath(__file__)])     # new month / time zone: start over
+        if this_month() != self.current or timezone_file() != self.tzfile:                # new month / time zone: start over
+            asked = [month.strftime("%Y-%m") for month in self.months - {self.current}]
+            os.execv(sys.executable, [sys.executable, os.path.abspath(__file__), *asked])
         if time.time() - self.last_sync >= SYNC_EVERY:         # wall clock: also due after a long sleep
             self.sync()
         self.reconcile()                                      # also retries calendars that could not be opened
@@ -238,7 +286,7 @@ def main():
     signal.signal(signal.SIGTERM, signal.SIG_DFL)
     ctypes.CDLL(None).prctl(1, signal.SIGTERM)                # PR_SET_PDEATHSIG: end together with the shell
     try:
-        watcher = Watcher()
+        watcher = Watcher(parse_months(sys.argv[1:]))
     except GLib.Error as err:
         print("calendar events are off:", err.message, file=sys.stderr)
         # the bindings are installed but the service is not

@@ -65,11 +65,12 @@ Item {
                 screenX: v.sx; screenY: v.sy
                 weekStart: 0
                 hasEvents: host.calReady
-                eventMonth: host.calMonth
-                eventDays: host.calDays
+                eventMonths: host.calMonths
                 openDay: host.calOpen[v.wid] || ""
                 use24h: host.use24h
                 onDayClicked: day => host.openCalendarDay(v.wid, day)
+                shownMonth: host.calShown[v.wid] || ""
+                onMonthClicked: month => host.showCalendarMonth(v.wid, month)
                 glassReady: host.glassState === "ready"
                 shaderUrl: "file://" + host.glassShaderOut
                 wallUrl: host.fileUrl(host.wallpaperFor(v.sname))

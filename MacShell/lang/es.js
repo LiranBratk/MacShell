@@ -10,6 +10,7 @@ var strings = {
     "until": "hasta",
     "All day": "Todo el día",
     "No Events": "Sin eventos",
+    "Today": "Hoy",
     "Untitled": "Sin título",
     "Location": "Ubicación",
     "Light or Dark appearance for Spotlight and the top bar dropdown menus only": "Apariencia clara u oscura solo para Spotlight y los menús desplegables de la barra superior",
