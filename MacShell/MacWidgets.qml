@@ -427,14 +427,22 @@ Scope {
         openCalendarDay(id, undefined);
         calShown = withKey(calShown, id, month);
     }
+    // the calendar in the menu bar: screen name -> the months it needs ([] = closed). Its first use starts the service, widget or not
+    property var calBar: ({})
+    property bool calBarUsed: false
+    function askCalendar(screenName, months) {
+        if (months.length > 0) calBarUsed = true;
+        calBar = withKey(calBar, screenName, months);
+    }
     // the months besides the current one that calendar-events.py has to watch
     readonly property string calAsked: {
-        var out = [];
-        for (var k in calShown) if (calShown[k] && out.indexOf(calShown[k]) < 0) out.push(calShown[k]);
-        return out.sort().join(" ");
+        var out = {};
+        for (var id in calShown) if (calShown[id]) out[calShown[id]] = true;
+        for (var name in calBar) for (var i = 0; i < calBar[name].length; i++) out[calBar[name][i]] = true;
+        return Object.keys(out).sort().join(" ");
     }
     onCalAskedChanged: if (calProc.running) calProc.write(calAsked + "\n")
-    readonly property bool calWanted: { var r = rev; return ready && !calMissing && count("calendar") > 0; }
+    readonly property bool calWanted: { var r = rev; return ready && !calMissing && (calBarUsed || count("calendar") > 0); }
     onCalWantedChanged: calProc.running = calWanted
     Process {
         id: calProc
